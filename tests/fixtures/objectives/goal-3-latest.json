@@ -1,0 +1,159 @@
+{
+  "areaId": 1,
+  "achievementEvaluationId": null,
+  "goalId": 3,
+  "pending": null,
+  "state": "active",
+  "futurePotentialAt": null,
+  "checkedAt": "2026-12-03T13:57:23.840795Z",
+  "evaluation": {
+    "definition": {
+      "areaId": 1,
+      "metricId": "hotspot-code-health",
+      "thresholdMode": "absolute",
+      "thresholdOperator": "greater-than-or-equal",
+      "thresholdValue": 10.0,
+      "subject": {
+        "type": "recommendation",
+        "files": [
+          {
+            "projectId": 1,
+            "path": "{{repo}}/src/services/order_processor.py"
+          }
+        ],
+        "recommendation": {
+          "scope": "function",
+          "target": "process_order",
+          "recommendationType": "complex_unhealthy_hotspot",
+          "text": "process_order combines Code Health issues with high complexity.",
+          "evidence": {
+            "revisions": 0,
+            "loc": 143,
+            "cyclomaticComplexity": 155,
+            "codeHealthIssues": [
+              "Complex Conditional"
+            ],
+            "defects": 0
+          }
+        }
+      }
+    },
+    "goalId": 3,
+    "evaluatedAt": "2026-12-03T13:42:43.944499Z",
+    "evidence": {
+      "version": 1,
+      "areaId": 1,
+      "metricId": "hotspot-code-health",
+      "asOf": "2026-12-03T13:42:43.940152Z",
+      "projects": [
+        {
+          "analyticalUnitId": 1,
+          "projectId": 1,
+          "areaIds": [
+            1
+          ],
+          "archivedAt": null,
+          "analysis": {
+            "revisions": [
+              {
+                "repository": "/repos/{{repo}}",
+                "revision": "1ab138839c9e14a29f98af1e8ed7a1baaca7dd58"
+              }
+            ],
+            "configurationId": null,
+            "rulesVersion": null,
+            "analysisId": "3",
+            "analyzedAt": "2026-12-03T13:42:05.337Z"
+          },
+          "metrics": {
+            "linesOfCode": 147,
+            "averageCodeHealth": 3.7870304673250397,
+            "hotspotCodeHealth": 3.6132411097676984
+          },
+          "exclusionReason": null,
+          "unavailableProvenance": [
+            "configuration-id",
+            "rules-version"
+          ]
+        }
+      ],
+      "value": null,
+      "coverage": {
+        "total": 1,
+        "contributing": 1,
+        "excluded": 0,
+        "reasons": []
+      },
+      "members": [
+        {
+          "projectId": 1,
+          "path": "{{repo}}/src/services/order_processor.py",
+          "state": "present",
+          "value": 3.613241109767698,
+          "findings": [
+            {
+              "scope": "function",
+              "target": "process_order",
+              "issue": "Bumpy Road"
+            },
+            {
+              "scope": "function",
+              "target": "process_order",
+              "issue": "Complex Conditional"
+            },
+            {
+              "scope": "function",
+              "target": "process_order",
+              "issue": "Complex Method"
+            },
+            {
+              "scope": "function",
+              "target": "process_order",
+              "issue": "Excess Number of Function Arguments"
+            },
+            {
+              "scope": "function",
+              "target": "process_order",
+              "issue": "Large Method"
+            }
+          ],
+          "recommendations": [
+            {
+              "scope": "function",
+              "target": "process_order",
+              "recommendationType": "complex_unhealthy_hotspot",
+              "text": "process_order combines Code Health issues with high complexity.",
+              "evidence": {
+                "revisions": 0,
+                "loc": 143,
+                "cyclomaticComplexity": 155,
+                "codeHealthIssues": [
+                  "Bumpy Road",
+                  "Complex Method",
+                  "Complex Conditional",
+                  "Large Method",
+                  "Excess Number of Function Arguments"
+                ],
+                "defects": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "outcome": {
+      "result": "violated",
+      "reason": "finding-present"
+    },
+    "id": 3,
+    "goalRevision": 1,
+    "comparisonThreshold": null,
+    "fingerprint": "4o9OYoZXh8Vvh_3HDNwFYZ0scAN5GshDtEWMHkyz7fw"
+  },
+  "achievedAt": null,
+  "goalRevision": 1,
+  "applicability": {
+    "state": "current",
+    "reason": "evidence-unchanged"
+  }
+}

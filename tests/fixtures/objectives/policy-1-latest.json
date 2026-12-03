@@ -1,0 +1,80 @@
+{
+  "policyId": 1,
+  "areaId": 1,
+  "policyRevision": 1,
+  "checkedAt": "2026-12-03T13:57:23.830296Z",
+  "applicability": {
+    "state": "current",
+    "reason": "evidence-unchanged"
+  },
+  "pending": null,
+  "evaluation": {
+    "definition": {
+      "areaId": 1,
+      "metricId": "average-code-health",
+      "thresholdMode": "absolute",
+      "thresholdOperator": "greater-than-or-equal",
+      "thresholdValue": 9.0,
+      "enforcementContexts": [
+        "mcp-review",
+        "pr-gate"
+      ]
+    },
+    "policyRevision": 1,
+    "evaluatedAt": "2026-12-03T13:42:13.933654Z",
+    "evidence": {
+      "version": 1,
+      "areaId": 1,
+      "metricId": "average-code-health",
+      "asOf": "2026-12-03T13:42:06.082610Z",
+      "projects": [
+        {
+          "analyticalUnitId": 1,
+          "projectId": 1,
+          "areaIds": [
+            1
+          ],
+          "archivedAt": null,
+          "analysis": {
+            "revisions": [
+              {
+                "repository": "/repos/{{repo}}",
+                "revision": "1ab138839c9e14a29f98af1e8ed7a1baaca7dd58"
+              }
+            ],
+            "configurationId": null,
+            "rulesVersion": null,
+            "analysisId": "3",
+            "analyzedAt": "2026-12-03T13:42:05.337Z"
+          },
+          "metrics": {
+            "linesOfCode": 147,
+            "averageCodeHealth": 3.7870304673250397,
+            "hotspotCodeHealth": 3.6132411097676984
+          },
+          "exclusionReason": null,
+          "unavailableProvenance": [
+            "configuration-id",
+            "rules-version"
+          ]
+        }
+      ],
+      "value": 3.7870304673250397,
+      "coverage": {
+        "total": 1,
+        "contributing": 1,
+        "excluded": 0,
+        "reasons": []
+      }
+    },
+    "outcome": {
+      "result": "violated",
+      "reason": "threshold-not-met",
+      "value": 3.7870304673250397
+    },
+    "id": 3,
+    "policyId": 1,
+    "comparisonThreshold": 9.0,
+    "fingerprint": "vV9QTUIGPHg6qcIw2-kYyXzgOW5kPVIg1Z70RWs63_E"
+  }
+}

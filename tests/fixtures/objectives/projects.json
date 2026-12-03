@@ -1,0 +1,11 @@
+{
+  "projects": [
+    {
+      "projectId": 1,
+      "name": "{{repo}}",
+      "parentAreaId": 1,
+      "archivedAt": null,
+      "analyticalUnitId": 1
+    }
+  ]
+}
