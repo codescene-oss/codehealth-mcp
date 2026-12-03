@@ -104,7 +104,7 @@ pub struct CodeHealthTasksParam {
     pub project_id: Option<i64>,
 
     /// Optional ID of one Task. Only that Task and its Policy or Target are
-    /// returned, for example to confirm it is fixed after changing files.
+    /// returned, also when it is fixed in your checkout, for example to confirm a fix.
     #[serde(default)]
     pub task_id: Option<i64>,
 }

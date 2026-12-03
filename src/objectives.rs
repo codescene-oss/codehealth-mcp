@@ -223,7 +223,12 @@ fn summary(tasks: &[&Value]) -> Value {
     })
 }
 
-fn group(parent: Option<&Value>, key: Option<&(String, i64)>, tasks: &[&Value]) -> Value {
+fn group(
+    parent: Option<&Value>,
+    key: Option<&(String, i64)>,
+    tasks: &[&Value],
+    all: &[&Value],
+) -> Value {
     let mut m = Map::new();
     match (parent, key) {
         (Some(p), _) => {
@@ -243,7 +248,7 @@ fn group(parent: Option<&Value>, key: Option<&(String, i64)>, tasks: &[&Value]) 
             );
         }
     }
-    m.insert("progress".into(), summary(tasks));
+    m.insert("progress".into(), summary(all));
     m.insert(
         "tasks".into(),
         Value::Array(tasks.iter().map(|t| objective_entry(t)).collect()),
@@ -251,18 +256,31 @@ fn group(parent: Option<&Value>, key: Option<&(String, i64)>, tasks: &[&Value]) 
     Value::Object(m)
 }
 
+fn is_goal(objective: &Value) -> bool {
+    str_at(objective, &["kind"]) == Some("goal")
+}
+
+/// Whether `task` is listed: the one asked for by `task_id`, whatever its result, else
+/// every Task not fixed in the checkout. A fixed Task is done for the agent, so it is
+/// left out, though still counted in the summary and the progress of its parent.
+fn shown(task: &Value, task_id: Option<i64>) -> bool {
+    match task_id {
+        Some(id) => task.get("id").and_then(Value::as_i64) == Some(id),
+        None => local_result(task) != "satisfied",
+    }
+}
+
+fn shown_tasks<'a>(all: &[&'a Value], task_id: Option<i64>) -> Vec<&'a Value> {
+    all.iter().copied().filter(|t| shown(t, task_id)).collect()
+}
+
 /// Groups the objectives as the Tasks tab does: each Policy, then each Target, with
-/// its Tasks, then Tasks whose parent is not in the snapshot, then those without one.
+/// its shown Tasks, then Tasks whose parent is not in the snapshot, then those without
+/// one. A parent whose Tasks are all fixed is left out with them; one without Tasks in
+/// this repository is listed when no `task_id` is asked for.
 fn groups(objectives: &[Value], task_id: Option<i64>) -> Vec<Value> {
-    let tasks: Vec<&Value> = objectives
-        .iter()
-        .filter(|o| str_at(o, &["kind"]) == Some("goal"))
-        .filter(|o| task_id.is_none() || o.get("id").and_then(Value::as_i64) == task_id)
-        .collect();
-    let parents: Vec<&Value> = objectives
-        .iter()
-        .filter(|o| str_at(o, &["kind"]) != Some("goal"))
-        .collect();
+    let tasks: Vec<&Value> = objectives.iter().filter(|o| is_goal(o)).collect();
+    let parents: Vec<&Value> = objectives.iter().filter(|o| !is_goal(o)).collect();
     let tasks_of = |key: Option<&(String, i64)>| -> Vec<&Value> {
         tasks
             .iter()
@@ -271,16 +289,24 @@ fn groups(objectives: &[Value], task_id: Option<i64>) -> Vec<Value> {
             .collect()
     };
     let mut out = Vec::new();
+    let mut push = |parent: Option<&Value>, key: Option<&(String, i64)>| {
+        let all = tasks_of(key);
+        let own = shown_tasks(&all, task_id);
+        let listed = if task_id.is_some() || key.is_none() {
+            !own.is_empty()
+        } else {
+            !own.is_empty() || (parent.is_some() && all.is_empty())
+        };
+        if listed {
+            out.push(group(parent, key, &own, &all));
+        }
+    };
     for kind in ["policy", "target"] {
         for p in parents
             .iter()
             .filter(|p| str_at(p, &["kind"]) == Some(kind))
         {
-            let key = objective_key(p);
-            let own = tasks_of(key.as_ref());
-            if task_id.is_none() || !own.is_empty() {
-                out.push(group(Some(p), key.as_ref(), &own));
-            }
+            push(Some(p), objective_key(p).as_ref());
         }
     }
     let known: Vec<Option<(String, i64)>> = parents.iter().map(|p| objective_key(p)).collect();
@@ -291,12 +317,9 @@ fn groups(objectives: &[Value], task_id: Option<i64>) -> Vec<Value> {
         .collect();
     missing.dedup();
     for key in &missing {
-        out.push(group(None, Some(key), &tasks_of(Some(key))));
+        push(None, Some(key));
     }
-    let orphans = tasks_of(None);
-    if !orphans.is_empty() {
-        out.push(group(None, None, &orphans));
-    }
+    push(None, None);
     out
 }
 
@@ -306,6 +329,27 @@ const NEXT_STEPS: &str = "To fix an open Task, improve the files listed under it
     Use code_health_review to see what to change, then call this tool again with task_id \
     to confirm the Task is fixed in your checkout. Results marked \"CodeScene only\" cover \
     a whole Area and can only be evaluated by CodeScene after the change is analyzed.";
+
+const ALL_FIXED: &str = "All tasks are fixed in your checkout. CodeScene evaluates them again \
+    once the change is analyzed.";
+
+/// Why no Task is listed, when that is not said by the state: `task_id` names none, the
+/// project has none, or all `tasks` are fixed in the checkout. None otherwise.
+fn outcome_message(
+    state: &str,
+    task_id: Option<i64>,
+    tasks: &[&Value],
+    no_objectives: bool,
+) -> Option<String> {
+    if let Some(id) = task_id.filter(|_| tasks.is_empty()) {
+        return Some(format!("No Task with id {id} covers this repository."));
+    }
+    if state == "ok" && no_objectives {
+        return Some("No tasks for this project.".to_string());
+    }
+    let all_fixed = !tasks.is_empty() && tasks.iter().all(|t| local_result(t) == "satisfied");
+    (task_id.is_none() && all_fixed).then(|| ALL_FIXED.to_string())
+}
 
 /// The agent-facing view of `snapshot`, only Task `task_id` when given.
 pub(crate) fn present(snapshot: &Value, task_id: Option<i64>) -> Value {
@@ -318,9 +362,10 @@ pub(crate) fn present(snapshot: &Value, task_id: Option<i64>) -> Value {
     let groups = groups(objectives, task_id);
     let tasks: Vec<&Value> = objectives
         .iter()
-        .filter(|o| str_at(o, &["kind"]) == Some("goal"))
+        .filter(|o| is_goal(o))
         .filter(|o| task_id.is_none() || o.get("id").and_then(Value::as_i64) == task_id)
         .collect();
+    let open = tasks.iter().any(|t| local_result(t) != "satisfied");
     let mut m = Map::new();
     m.insert("state".into(), json!(state));
     insert_some(&mut m, "message", state_message(state).map(|s| json!(s)));
@@ -331,16 +376,13 @@ pub(crate) fn present(snapshot: &Value, task_id: Option<i64>) -> Value {
         snapshot.get("refreshed-at").cloned(),
     );
     m.insert("summary".into(), summary(&tasks));
-    if let (Some(id), true) = (task_id, tasks.is_empty()) {
-        m.insert(
-            "message".into(),
-            json!(format!("No Task with id {id} covers this repository.")),
-        );
-    } else if state == "ok" && objectives.is_empty() {
-        m.insert("message".into(), json!("No tasks for this project."));
-    }
+    insert_some(
+        &mut m,
+        "message",
+        outcome_message(state, task_id, &tasks, objectives.is_empty()).map(Value::from),
+    );
     m.insert("groups".into(), Value::Array(groups));
-    if !tasks.is_empty() {
+    if open {
         m.insert("next_steps".into(), json!(NEXT_STEPS));
     }
     Value::Object(m)
@@ -382,7 +424,7 @@ pub(crate) async fn read_snapshot(
 }
 
 /// The Tasks covering `paths`, relative to `repo_root`, presented as by
-/// `list_code_health_tasks`. None when there are none or they cannot be read: callers
+/// `list_code_health_tasks`. None when none is left to fix or they cannot be read: callers
 /// add them to their result as context, which must not fail because of them.
 pub(crate) async fn tasks_for_files(
     runner: &dyn CliRunner,
@@ -395,8 +437,11 @@ pub(crate) async fn tasks_for_files(
     let args = objectives_args(project_id(None).as_deref(), paths);
     let snapshot = read_snapshot(runner, repo_root, &args).await.ok()?;
     let presented = present(&snapshot, None);
-    let has_tasks = presented["summary"]["tasks"].as_u64().unwrap_or(0) > 0;
-    (presented["state"] == "ok" && has_tasks).then_some(presented)
+    let listed = presented["groups"].as_array().is_some_and(|gs| {
+        gs.iter()
+            .any(|g| g["tasks"].as_array().is_some_and(|t| !t.is_empty()))
+    });
+    (presented["state"] == "ok" && listed).then_some(presented)
 }
 
 /// The JSON of `delta` with the Tasks covering the changed files, unless `server` is
@@ -559,19 +604,73 @@ mod tests {
             })
         );
         assert_eq!(
-            out["groups"][1]["parent"],
+            out["groups"].as_array().map(Vec::len),
+            Some(1),
+            "Task 3 is fixed in the checkout, so Other tasks is left out: {out}"
+        );
+        assert!(out.get("next_steps").is_some());
+    }
+
+    #[test]
+    fn task_id_shows_a_fixed_task_to_confirm_it() {
+        let out = present(&snapshot(), Some(3));
+        let groups = out["groups"].as_array().unwrap();
+        assert_eq!(
+            groups[0]["parent"],
             json!({"title": "Other tasks", "note": "Not part of a Target or Policy"})
         );
+        let task = &groups[0]["tasks"][0];
+        assert_eq!(task["in_your_checkout"], json!("Fixed in your checkout"));
         assert_eq!(
-            out["groups"][1]["tasks"][0]["recommendation"],
+            task["recommendation"],
             json!({"scope": "function", "function": "processOrder", "text": "Split it",
                    "code_health_issues": ["Complex Method"]})
         );
+        assert!(out.get("next_steps").is_none());
+    }
+
+    fn fixed(mut snapshot: Value) -> Value {
+        for o in snapshot["objectives"].as_array_mut().unwrap() {
+            if o["kind"] == "goal" {
+                o["local"] = json!({"result": "satisfied", "reason": "threshold-met"});
+            }
+        }
+        snapshot
+    }
+
+    #[test]
+    fn fixed_tasks_and_their_parents_are_left_out() {
+        let out = present(&fixed(snapshot()), None);
+        assert_eq!(out["groups"], json!([]));
         assert_eq!(
-            out["groups"][1]["tasks"][0]["in_your_checkout"],
-            json!("Fixed in your checkout")
+            out["summary"],
+            json!({"tasks": 2, "open": 0, "fixed": 2, "not_checked": 0})
         );
-        assert!(out.get("next_steps").is_some());
+        assert_eq!(
+            out["message"],
+            json!("All tasks are fixed in your checkout. CodeScene evaluates them again once the change is analyzed.")
+        );
+        assert!(out.get("next_steps").is_none());
+    }
+
+    #[test]
+    fn a_parent_without_tasks_here_is_still_listed() {
+        let mut snap = snapshot();
+        snap["objectives"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|o| o["kind"] != "goal");
+        let out = present(&snap, None);
+        assert_eq!(out["groups"][0]["parent"]["kind"], json!("Target"));
+        assert_eq!(out["groups"][0]["tasks"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn tasks_for_files_is_none_when_all_are_fixed() {
+        let cli = MockCliRunner::with_ok(&fixed(snapshot()).to_string());
+        assert!(tasks_for_files(&cli, Path::new("/repo"), &["a.js".into()])
+            .await
+            .is_none());
     }
 
     #[test]

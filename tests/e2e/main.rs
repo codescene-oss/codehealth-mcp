@@ -430,6 +430,7 @@ e2e_tests!(ssl_cli_truststore {
 e2e_tests!(code_health_tasks {
     test_code_health_tasks_lists_policies_targets_and_tasks => test_lists_policies_targets_and_tasks,
     test_code_health_tasks_task_id_narrows_to_one_task => test_task_id_narrows_to_one_task,
+    test_code_health_tasks_task_id_shows_a_fixed_task => test_task_id_shows_a_fixed_task,
     test_code_health_tasks_default_project_id => test_default_project_id_selects_the_project,
     test_code_health_tasks_unknown_project => test_unknown_project_has_no_tasks,
     test_code_health_tasks_feature_off => test_feature_off_is_reported,

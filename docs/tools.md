@@ -24,13 +24,13 @@ Calculate the Code Health score for a single source file. Returns one numeric sc
 
 **Availability:** All Users
 
-Review the Code Health of a single source file and return a detailed review output that includes the score and code smell findings. Use when you need actionable maintainability diagnostics for one file, not just the score. The output includes a Code Health score and code smell details explaining why the score is high or low. For CodeScene Core users, the result also includes `tasks` when Policies or Targets have Tasks about the file, in the same shape as `list_code_health_tasks`.
+Review the Code Health of a single source file and return a detailed review output that includes the score and code smell findings. Use when you need actionable maintainability diagnostics for one file, not just the score. The output includes a Code Health score and code smell details explaining why the score is high or low. For CodeScene Core users, the result also includes `tasks` when Policies or Targets have Tasks not yet fixed in your checkout about the file, in the same shape as `list_code_health_tasks`.
 
 ### `pre_commit_code_health_safeguard`
 
 **Availability:** All Users
 
-Review all modified and staged files in a repository and report Code Health degradations before commit. Use as a pre-commit safeguard on local changes to catch regressions and code smells before creating a commit. Returns quality gates summarizing whether the commit passes or fails Code Health thresholds, along with per-file findings. For CodeScene Core users, the result also includes `tasks` when Policies or Targets have Tasks about the changed files, in the same shape as `list_code_health_tasks`.
+Review all modified and staged files in a repository and report Code Health degradations before commit. Use as a pre-commit safeguard on local changes to catch regressions and code smells before creating a commit. Returns quality gates summarizing whether the commit passes or fails Code Health thresholds, along with per-file findings. For CodeScene Core users, the result also includes `tasks` when Policies or Targets have Tasks not yet fixed in your checkout about the changed files, in the same shape as `list_code_health_tasks`.
 
 The JSON result also includes a top-level `metadata` object with scope and coverage details from the CLI, such as `status`, `total-modified-file-count`, `code-health-eligible-file-count`, and `checked-file-count`. Use `metadata.status` to distinguish an empty `results` array caused by clean checked changes (`no-issues-found`) from one caused by no applicable staged changes (`no-files-modified`).
 
@@ -38,7 +38,7 @@ The JSON result also includes a top-level `metadata` object with scope and cover
 
 **Availability:** All Users
 
-Run a branch-level Code Health review for all files that differ between the current HEAD and a base ref. Use as a local PR pre-flight check before opening a pull request, so regressions are caught across the full change set. Returns quality gates (passed/failed) and per-file verdicts (improved, degraded, or stable). For CodeScene Core users, the result also includes `tasks` when Policies or Targets have Tasks about the changed files, in the same shape as `list_code_health_tasks`.
+Run a branch-level Code Health review for all files that differ between the current HEAD and a base ref. Use as a local PR pre-flight check before opening a pull request, so regressions are caught across the full change set. Returns quality gates (passed/failed) and per-file verdicts (improved, degraded, or stable). For CodeScene Core users, the result also includes `tasks` when Policies or Targets have Tasks not yet fixed in your checkout about the changed files, in the same shape as `list_code_health_tasks`.
 
 The JSON result also includes a top-level `metadata` object with scope and coverage details from the CLI, such as `status`, `total-modified-file-count`, `code-health-eligible-file-count`, and `checked-file-count`. Use `metadata.status` to distinguish an empty `results` array caused by checked files with no degradations (`no-issues-found`) from one caused by no applicable branch changes (`no-files-modified`).
 
@@ -119,7 +119,7 @@ List the technical debt goals for a specific file in a project. Use when you nee
 
 **Availability:** CodeScene Core users (cloud or on-prem)
 
-List the Policies, Targets and Goals that cover a local repository, worded like the Tasks tab of the CodeScene IDE extensions: each Policy and Target is shown with its Goals, which are shown as Tasks. Every Task is evaluated against the files in your checkout, so an agent can pick an open Task, improve its files, and call the tool again with `task_id` to confirm the Task is fixed before committing. Returns, per Task, its status in your checkout and at CodeScene, and the files with their current (`now`) and required (`needs`) Code Health, or the Code Health issues of the function to fix. The project is `project_id`, else `default_project_id`, else the one the repository's git remotes identify.
+List the Policies, Targets and Goals that cover a local repository, worded like the Tasks tab of the CodeScene IDE extensions: each Policy and Target is shown with its Goals, which are shown as Tasks. Every Task is evaluated against the files in your checkout, and Tasks already fixed there are left out of the list (they are still counted), so an agent can pick an open Task, improve its files, and call the tool again with `task_id` to confirm the Task is fixed before committing. Returns, per Task, its status in your checkout and at CodeScene, and the files with their current (`now`) and required (`needs`) Code Health, or the Code Health issues of the function to fix. The project is `project_id`, else `default_project_id`, else the one the repository's git remotes identify.
 
 ### `code_ownership_for_path`
 

@@ -201,14 +201,22 @@ pub fn test_review_includes_the_tasks_of_the_file() {
     let review = review.unwrap_or_else(|| panic!("Expected a JSON review, got: {text}"));
 
     assert!(review["score"].is_number(), "{review}");
-    assert_eq!(task_ids(&review), vec![1, 2, 3, 4], "{review}");
+    assert_open_tasks_of_the_order_processor(&task_ids(&review), &review);
     assert_eq!(review["tasks"]["groups"][0]["parent"]["kind"], "Target");
 }
 
-/// A review of a file no Task is about is the plain review.
+/// The Tasks of the order processor that are left to fix: Task 4, below its threshold,
+/// and those of Tasks 1 to 3 whose finding is still present. A fixed one is left out.
+fn assert_open_tasks_of_the_order_processor(ids: &[i64], result: &serde_json::Value) {
+    assert!(ids.contains(&4), "{result}");
+    assert!(ids.iter().all(|id| (1..=4).contains(id)), "{result}");
+    assert_eq!(result["tasks"]["groups"][0]["parent"]["kind"], "Target");
+}
+
+/// A review of a file no open Task is about is the plain review.
 pub fn test_review_without_tasks_is_unchanged() {
     let mut env = start_env(Some("1"), &[]);
-    let file = env.repo_dir.join("src/auth/AuthService.js");
+    let file = env.repo_dir.join("src/utils/calculator.py");
     let (text, review) = call(
         &mut env,
         "code_health_review",
@@ -220,11 +228,15 @@ pub fn test_review_without_tasks_is_unchanged() {
     assert!(review.get("tasks").is_none(), "{review}");
 }
 
-/// The pre-commit safeguard includes the Tasks of a changed file, also when its Code
-/// Health did not change.
+/// The pre-commit safeguard includes the open Tasks of a changed file, also when its
+/// Code Health did not change.
 pub fn test_safeguard_includes_the_tasks_of_changed_files() {
     let mut env = start_env(Some("1"), &[]);
-    append(&env.repo_dir, "src/utils/calculator.py", "\n# reviewed\n");
+    append(
+        &env.repo_dir,
+        "src/services/order_processor.py",
+        "\n# reviewed\n",
+    );
     let repo = env.repo_dir.to_string_lossy().to_string();
     let (text, result) = call(
         &mut env,
@@ -234,8 +246,7 @@ pub fn test_safeguard_includes_the_tasks_of_changed_files() {
     let result = result.unwrap_or_else(|| panic!("Expected a JSON result, got: {text}"));
 
     assert!(result["quality_gates"].is_string(), "{result}");
-    assert_eq!(task_ids(&result), vec![5], "{result}");
-    assert_eq!(result["tasks"]["groups"][0]["parent"]["kind"], "Policy");
+    assert_open_tasks_of_the_order_processor(&task_ids(&result), &result);
 }
 
 /// The change set analysis includes the Tasks of the files changed on the branch.
@@ -260,7 +271,7 @@ pub fn test_change_set_includes_the_tasks_of_changed_files() {
     let result = result.unwrap_or_else(|| panic!("Expected a JSON result, got: {text}"));
 
     assert!(result["quality_gates"].is_string(), "{result}");
-    assert_eq!(task_ids(&result), vec![1, 2, 3, 4], "{result}");
+    assert_open_tasks_of_the_order_processor(&task_ids(&result), &result);
 }
 
 /// The parsed result of `run`.
@@ -297,19 +308,27 @@ pub fn test_lists_policies_targets_and_tasks() {
     assert_eq!(result["project"]["id"], "1");
     assert_eq!(result["summary"]["tasks"], 5, "{result}");
 
-    let policy = group_of(result, "Policy");
-    assert_eq!(policy["parent"]["title"], "Average Code Health ≥ 9.0");
-    assert_eq!(policy["parent"]["in_your_checkout"], "CodeScene only");
-    assert_eq!(policy["parent"]["at_codescene"], "Violated at CodeScene");
-    let satisfied = task(policy, 5);
-    assert_eq!(satisfied["status"], "satisfied", "{satisfied}");
-    assert_eq!(satisfied["in_your_checkout"], "Satisfied in your checkout");
-    assert_eq!(satisfied["files"][0]["path"], "src/utils/calculator.py");
-    assert_eq!(satisfied["files"][0]["needs"], 9.0);
+    assert!(
+        result["summary"]["fixed"].as_u64().unwrap_or(0) >= 1,
+        "{result}"
+    );
+    assert!(
+        result["groups"]
+            .as_array()
+            .expect("groups")
+            .iter()
+            .all(|g| g["parent"]["kind"] != "Policy"),
+        "the Policy's only Task is fixed in the checkout, so the Policy is left out: {result}"
+    );
 
     let target = group_of(result, "Target");
     assert_eq!(target["parent"]["title"], "Hotspot Code Health ≥ 8.0");
     assert_eq!(target["progress"]["tasks"], 4, "{target}");
+    assert!(target["tasks"]
+        .as_array()
+        .expect("tasks")
+        .iter()
+        .all(|t| t["status"] != "satisfied"));
     let file_task = task(target, 4);
     assert_eq!(file_task["status"], "violated", "{file_task}");
     assert_eq!(file_task["in_your_checkout"], "Violated in your checkout");
@@ -318,17 +337,17 @@ pub fn test_lists_policies_targets_and_tasks() {
     assert_eq!(file["needs"], 9.0);
     assert!(file["now"].as_f64().expect("now") < 9.0, "{file}");
 
-    for id in 1..=3 {
-        let recommendation = task(target, id);
-        assert_eq!(
-            recommendation["recommendation"]["function"],
-            "process_order"
-        );
-        let label = recommendation["in_your_checkout"].as_str().unwrap_or("");
-        assert!(
-            ["Still present in your checkout", "Fixed in your checkout"].contains(&label),
-            "unexpected local result of Task {id}: {recommendation}"
-        );
+    for recommendation in target["tasks"].as_array().expect("tasks") {
+        if recommendation["id"] != 4 {
+            assert_eq!(
+                recommendation["in_your_checkout"], "Still present in your checkout",
+                "{recommendation}"
+            );
+            assert_eq!(
+                recommendation["recommendation"]["function"],
+                "process_order"
+            );
+        }
     }
     assert!(result["next_steps"].is_string());
 }
@@ -343,6 +362,18 @@ pub fn test_task_id_narrows_to_one_task() {
     assert_eq!(groups[0]["parent"]["kind"], "Target");
     assert_eq!(groups[0]["tasks"].as_array().map(Vec::len), Some(1));
     assert_eq!(groups[0]["tasks"][0]["id"], 4);
+}
+
+/// With task_id, a Task fixed in the checkout is shown, to confirm the fix.
+pub fn test_task_id_shows_a_fixed_task() {
+    let run = run_tasks(json!({"project_id": 1, "task_id": 5}), None, &[]);
+    let result = tasks_result(&run);
+
+    let policy = group_of(result, "Policy");
+    let satisfied = task(policy, 5);
+    assert_eq!(satisfied["in_your_checkout"], "Satisfied in your checkout");
+    assert_eq!(satisfied["files"][0]["path"], "src/utils/calculator.py");
+    assert_eq!(satisfied["files"][0]["needs"], 9.0);
 }
 
 /// Without project_id, default_project_id selects the project.
