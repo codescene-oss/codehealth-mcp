@@ -123,6 +123,24 @@ fn git_command(args: &[&str], working_dir: &Path) -> tokio::process::Command {
     command
 }
 
+/// The files that differ between the working tree of `repo_root` and `revision`,
+/// relative to the root. Empty when git cannot tell.
+pub(crate) async fn changed_files(repo_root: &Path, revision: &str) -> Vec<String> {
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        git_command(&["diff", "--name-only", "-z", revision, "--"], repo_root).output(),
+    )
+    .await;
+    match output {
+        Ok(Ok(out)) if out.status.success() => String::from_utf8_lossy(&out.stdout)
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 pub(crate) async fn author_email(action_path: Option<&Path>) -> Result<String, &'static str> {
     let path = repository_action_path_with(action_path, std::env::current_dir)
         .map_err(|_| "working-directory-unavailable")?;
@@ -1072,4 +1090,22 @@ mod tests {
 
         assert_eq!(selected.unwrap(), Path::new("/mount"));
     }
+    #[tokio::test]
+    async fn changed_files_lists_the_files_that_differ_from_a_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        git(root, &["init", "-q"]);
+        git(root, &["config", "user.email", "t@example.com"]);
+        git(root, &["config", "user.name", "T"]);
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/a.py"), "a = 1\n").unwrap();
+        std::fs::write(root.join("b.py"), "b = 1\n").unwrap();
+        git(root, &["add", "."]);
+        git(root, &["commit", "-qm", "init"]);
+        std::fs::write(root.join("src/a.py"), "a = 2\n").unwrap();
+
+        assert_eq!(changed_files(root, "HEAD").await, vec!["src/a.py".to_string()]);
+        assert!(changed_files(&root.join("src"), "no-such-revision").await.is_empty());
+    }
+
 }

@@ -90,13 +90,16 @@ fn set_env(env: &mut Vec<(String, String)>, key: &str, value: &str) {
     env.push((key.to_string(), value.to_string()));
 }
 
-/// Calls `list_code_health_tasks` with `arguments`, beyond the repository path, against
-/// a fake objectives API, with `default_project` as CS_DEFAULT_PROJECT_ID when given.
-fn run_tasks(
-    arguments: serde_json::Value,
-    default_project: Option<&str>,
-    off_paths: &'static [&'static str],
-) -> TasksRun {
+/// An MCP server over the sample repository, reading a fake objectives API, with
+/// `default_project` as CS_DEFAULT_PROJECT_ID when given.
+struct TasksEnv {
+    client: MCPClient,
+    repo_dir: std::path::PathBuf,
+    server: FakeHttpServer,
+    tmp: tempfile::TempDir,
+}
+
+fn start_env(default_project: Option<&str>, off_paths: &'static [&'static str]) -> TasksEnv {
     let (command, mut env, repo_dir, tmp) = setup();
     let server = objectives_server(repo_name(&repo_dir), off_paths);
     set_env(
@@ -110,28 +113,176 @@ fn run_tasks(
     if let Some(id) = default_project {
         set_env(&mut env, "CS_DEFAULT_PROJECT_ID", id);
     }
-
     let mut client = make_client(&command, &env, &repo_dir);
     assert!(client.start(), "Server should start");
     client.initialize().expect("Initialize should succeed");
+    TasksEnv {
+        client,
+        repo_dir,
+        server,
+        tmp,
+    }
+}
 
-    let mut args = json!({"git_repository_path": repo_dir.to_string_lossy()});
+/// The text `tool` answers to `arguments`, and its JSON when it has any.
+fn call(
+    env: &mut TasksEnv,
+    tool: &str,
+    arguments: serde_json::Value,
+) -> (String, Option<serde_json::Value>) {
+    let response = env
+        .client
+        .call_tool(tool, arguments, TIMEOUT)
+        .unwrap_or_else(|e| panic!("{tool} call should succeed: {e:?}"));
+    let text = extract_result_text(&response);
+    let json = text
+        .find('{')
+        .and_then(|start| serde_json::from_str(&text[start..]).ok());
+    (text, json)
+}
+
+/// Calls `list_code_health_tasks` with `arguments`, beyond the repository path.
+fn run_tasks(
+    arguments: serde_json::Value,
+    default_project: Option<&str>,
+    off_paths: &'static [&'static str],
+) -> TasksRun {
+    let mut env = start_env(default_project, off_paths);
+    let mut args = json!({"git_repository_path": env.repo_dir.to_string_lossy()});
     args.as_object_mut()
         .unwrap()
         .extend(arguments.as_object().cloned().unwrap_or_default());
-    let response = client
-        .call_tool("list_code_health_tasks", args, TIMEOUT)
-        .expect("list_code_health_tasks call should succeed");
-    let text = extract_result_text(&response);
-    let result = text
-        .find('{')
-        .and_then(|start| serde_json::from_str(&text[start..]).ok());
+    let (text, result) = call(&mut env, "list_code_health_tasks", args);
     TasksRun {
         result,
         text,
-        server,
-        _tmp: tmp,
+        server: env.server,
+        _tmp: env.tmp,
     }
+}
+
+/// Whether the embedded CLI predates `cs objectives`, reported as a skip.
+fn objectives_unsupported(env: &mut TasksEnv) -> bool {
+    let args = json!({"git_repository_path": env.repo_dir.to_string_lossy(), "task_id": 0});
+    let (text, _) = call(env, "list_code_health_tasks", args);
+    let unsupported = text.contains(UNSUPPORTED_CLI);
+    if unsupported {
+        eprintln!("  SKIP: the embedded cs CLI does not support `cs objectives` yet");
+    }
+    unsupported
+}
+
+fn git(repo_dir: &Path, args: &[&str]) {
+    let status = std::process::Command::new("git")
+        .args(args)
+        .current_dir(repo_dir)
+        .status()
+        .expect("git runs");
+    assert!(status.success(), "git {args:?} failed");
+}
+
+fn append(repo_dir: &Path, file: &str, text: &str) {
+    let path = repo_dir.join(file);
+    let content = std::fs::read_to_string(&path).expect("sample file");
+    std::fs::write(&path, content + text).expect("write sample file");
+}
+
+fn task_ids(result: &serde_json::Value) -> Vec<i64> {
+    let mut ids: Vec<i64> = result["tasks"]["groups"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|g| g["tasks"].as_array().cloned().unwrap_or_default())
+        .filter_map(|t| t["id"].as_i64())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// A review of a file Tasks are about includes those Tasks.
+pub fn test_review_includes_the_tasks_of_the_file() {
+    let mut env = start_env(Some("1"), &[]);
+    if objectives_unsupported(&mut env) {
+        return;
+    }
+    let file = env.repo_dir.join("src/services/order_processor.py");
+    let (text, review) = call(
+        &mut env,
+        "code_health_review",
+        json!({"file_path": file.to_string_lossy()}),
+    );
+    let review = review.unwrap_or_else(|| panic!("Expected a JSON review, got: {text}"));
+
+    assert!(review["score"].is_number(), "{review}");
+    assert_eq!(task_ids(&review), vec![1, 2, 3, 4], "{review}");
+    assert_eq!(review["tasks"]["groups"][0]["parent"]["kind"], "Target");
+}
+
+/// A review of a file no Task is about is the plain review.
+pub fn test_review_without_tasks_is_unchanged() {
+    let mut env = start_env(Some("1"), &[]);
+    if objectives_unsupported(&mut env) {
+        return;
+    }
+    let file = env.repo_dir.join("src/auth/AuthService.js");
+    let (text, review) = call(
+        &mut env,
+        "code_health_review",
+        json!({"file_path": file.to_string_lossy()}),
+    );
+    let review = review.unwrap_or_else(|| panic!("Expected a JSON review, got: {text}"));
+
+    assert!(review["score"].is_number(), "{review}");
+    assert!(review.get("tasks").is_none(), "{review}");
+}
+
+/// The pre-commit safeguard includes the Tasks of a changed file, also when its Code
+/// Health did not change.
+pub fn test_safeguard_includes_the_tasks_of_changed_files() {
+    let mut env = start_env(Some("1"), &[]);
+    if objectives_unsupported(&mut env) {
+        return;
+    }
+    append(&env.repo_dir, "src/utils/calculator.py", "\n# reviewed\n");
+    let repo = env.repo_dir.to_string_lossy().to_string();
+    let (text, result) = call(
+        &mut env,
+        "pre_commit_code_health_safeguard",
+        json!({"git_repository_path": repo}),
+    );
+    let result = result.unwrap_or_else(|| panic!("Expected a JSON result, got: {text}"));
+
+    assert!(result["quality_gates"].is_string(), "{result}");
+    assert_eq!(task_ids(&result), vec![5], "{result}");
+    assert_eq!(result["tasks"]["groups"][0]["parent"]["kind"], "Policy");
+}
+
+/// The change set analysis includes the Tasks of the files changed on the branch.
+pub fn test_change_set_includes_the_tasks_of_changed_files() {
+    let mut env = start_env(Some("1"), &[]);
+    if objectives_unsupported(&mut env) {
+        return;
+    }
+    git(&env.repo_dir, &["checkout", "-q", "-b", "feature"]);
+    append(
+        &env.repo_dir,
+        "src/services/order_processor.py",
+        "\n# reviewed\n",
+    );
+    git(
+        &env.repo_dir,
+        &["commit", "-qam", "Touch the order processor"],
+    );
+    let repo = env.repo_dir.to_string_lossy().to_string();
+    let (text, result) = call(
+        &mut env,
+        "analyze_change_set",
+        json!({"git_repository_path": repo, "base_ref": "master"}),
+    );
+    let result = result.unwrap_or_else(|| panic!("Expected a JSON result, got: {text}"));
+
+    assert!(result["quality_gates"].is_string(), "{result}");
+    assert_eq!(task_ids(&result), vec![1, 2, 3, 4], "{result}");
 }
 
 /// The parsed result, or None when the embedded CLI predates `cs objectives`, which

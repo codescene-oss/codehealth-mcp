@@ -15,23 +15,6 @@ use crate::{CodeSceneServer, ContextualErrorEvent};
 
 const TOOL: &str = "list-code-health-tasks";
 
-/// The project to pass to `cs objectives`: the one asked for, else the configured default.
-fn project_id(params: &CodeHealthTasksParam) -> Option<String> {
-    params.project_id.map(|id| id.to_string()).or_else(|| {
-        std::env::var("CS_DEFAULT_PROJECT_ID")
-            .ok()
-            .filter(|v| !v.trim().is_empty())
-    })
-}
-
-fn objectives_args(project_id: Option<&str>) -> Vec<&str> {
-    let mut args = vec!["objectives", "--output-format", "json"];
-    if let Some(id) = project_id {
-        args.extend(["--project-id", id]);
-    }
-    args
-}
-
 fn cli_error_message(e: &CliError) -> String {
     match e {
         CliError::NonZeroExit { stderr, .. } if stderr.contains("Invalid arguments") => {
@@ -75,16 +58,9 @@ pub(crate) async fn handle(
         );
         return Ok(tool_error(&e.message));
     }
-    let project_id = project_id(&params);
-    let args = objectives_args(project_id.as_deref());
-    let result = server
-        .cli_runner
-        .run(&args, Some(rp))
-        .await
-        .and_then(|out| {
-            serde_json::from_str::<serde_json::Value>(&out)
-                .map_err(|e| CliError::InvalidOutput(e.to_string()))
-        });
+    let project_id = objectives::project_id(params.project_id);
+    let args = objectives::objectives_args(project_id.as_deref(), &[]);
+    let result = objectives::read_snapshot(&*server.cli_runner, rp, &args).await;
     match result {
         Ok(snapshot) => {
             let presented = objectives::present(&snapshot, params.task_id);

@@ -2,7 +2,12 @@
 //! Tasks tab of the CodeScene IDE extensions: Policies and Targets, each with the
 //! Goals under it, shown as Tasks, and every result said for "your checkout".
 
+use std::path::Path;
+
 use serde_json::{json, Map, Value};
+
+use crate::cli::CliRunner;
+use crate::errors::CliError;
 
 fn kind_label(kind: &str) -> &str {
     match kind {
@@ -341,9 +346,166 @@ pub(crate) fn present(snapshot: &Value, task_id: Option<i64>) -> Value {
     Value::Object(m)
 }
 
+/// The project for `cs objectives`: `project_id`, else the configured default.
+pub(crate) fn project_id(project_id: Option<i64>) -> Option<String> {
+    project_id.map(|id| id.to_string()).or_else(|| {
+        std::env::var("CS_DEFAULT_PROJECT_ID")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+    })
+}
+
+/// The arguments of `cs objectives` for `project_id`, only about `paths` when given.
+/// Each path is passed as one `--path=` argument, so none can be read as an option.
+pub(crate) fn objectives_args(project_id: Option<&str>, paths: &[String]) -> Vec<String> {
+    let mut args = vec![
+        "objectives".to_string(),
+        "--output-format".to_string(),
+        "json".to_string(),
+    ];
+    if let Some(id) = project_id {
+        args.extend(["--project-id".to_string(), id.to_string()]);
+    }
+    args.extend(paths.iter().map(|p| format!("--path={p}")));
+    args
+}
+
+/// Runs `cs objectives` in `repo_root` and parses its `ObjectivesSnapshot`.
+pub(crate) async fn read_snapshot(
+    runner: &dyn CliRunner,
+    repo_root: &Path,
+    args: &[String],
+) -> Result<Value, CliError> {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let output = runner.run(&args, Some(repo_root)).await?;
+    serde_json::from_str(&output).map_err(|e| CliError::InvalidOutput(e.to_string()))
+}
+
+/// The Tasks covering `paths`, relative to `repo_root`, presented as by
+/// `list_code_health_tasks`. None when there are none or they cannot be read: callers
+/// add them to their result as context, which must not fail because of them.
+pub(crate) async fn tasks_for_files(
+    runner: &dyn CliRunner,
+    repo_root: &Path,
+    paths: &[String],
+) -> Option<Value> {
+    if paths.is_empty() {
+        return None;
+    }
+    let args = objectives_args(project_id(None).as_deref(), paths);
+    let snapshot = read_snapshot(runner, repo_root, &args).await.ok()?;
+    let presented = present(&snapshot, None);
+    let has_tasks = presented["summary"]["tasks"].as_u64().unwrap_or(0) > 0;
+    (presented["state"] == "ok" && has_tasks).then_some(presented)
+}
+
+/// The JSON of `delta` with the Tasks covering the changed files, unless `server` is
+/// standalone, where there are no Tasks. `repo` is any path in the repository; the changed files are
+/// those `delta` names and those that differ from `revision`, as the delta only names
+/// files whose Code Health changed.
+pub(crate) async fn delta_with_tasks(
+    server: &crate::CodeSceneServer,
+    repo: &Path,
+    revision: &str,
+    delta: &crate::delta::DeltaResult,
+) -> String {
+    let unchanged = serde_json::to_string(delta).unwrap_or_default();
+    let root = crate::cli::find_git_root(repo);
+    let Some(root) = root.filter(|_| !server.is_standalone) else {
+        return unchanged;
+    };
+    let mut paths: Vec<String> = delta.results.iter().map(|r| r.name.clone()).collect();
+    paths.extend(crate::git_repository::changed_files(&root, revision).await);
+    paths.sort();
+    paths.dedup();
+    match tasks_for_files(&*server.cli_runner, &root, &paths).await {
+        Some(tasks) => {
+            let mut result = serde_json::to_value(delta).unwrap_or(Value::Null);
+            if let Some(map) = result.as_object_mut() {
+                map.insert("tasks".into(), tasks);
+            }
+            result.to_string()
+        }
+        None => unchanged,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::tests::MockCliRunner;
+
+    fn calls_of(cli: &MockCliRunner) -> std::sync::Arc<std::sync::Mutex<Vec<Vec<String>>>> {
+        cli.calls()
+    }
+
+    #[tokio::test]
+    async fn tasks_for_files_reads_only_the_given_paths() {
+        let cli = MockCliRunner::with_ok(&snapshot().to_string());
+        let calls = calls_of(&cli);
+        let tasks = tasks_for_files(&cli, Path::new("/repo"), &["src/orders.js".into()])
+            .await
+            .expect("tasks");
+        assert_eq!(tasks["summary"]["tasks"], json!(2));
+        let args = calls.lock().unwrap()[0].clone();
+        assert_eq!(&args[..3], ["objectives", "--output-format", "json"]);
+        assert_eq!(
+            args.last().map(String::as_str),
+            Some("--path=src/orders.js")
+        );
+    }
+
+    #[tokio::test]
+    async fn tasks_for_files_is_none_without_tasks_or_on_failure() {
+        let no_area = MockCliRunner::with_ok(r#"{"state":"no-area","objectives":[]}"#);
+        assert!(
+            tasks_for_files(&no_area, Path::new("/repo"), &["a.js".into()])
+                .await
+                .is_none()
+        );
+        let failing = MockCliRunner::with_err(1, "Invalid arguments");
+        assert!(
+            tasks_for_files(&failing, Path::new("/repo"), &["a.js".into()])
+                .await
+                .is_none()
+        );
+        let untouched = MockCliRunner::with_ok("{}");
+        let calls = calls_of(&untouched);
+        assert!(tasks_for_files(&untouched, Path::new("/repo"), &[])
+            .await
+            .is_none());
+        assert!(calls.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn delta_with_tasks_reads_none_in_standalone_mode() {
+        let cli = MockCliRunner::with_ok(&snapshot().to_string());
+        let calls = calls_of(&cli);
+        let delta = crate::delta::analyze_delta_output(
+            r#"{"results":[{"name":"src/a.js","old-score":9.0,"new-score":8.0,"findings":[]}]}"#,
+        );
+        let mut server = crate::tests::make_cli_mock_server(cli);
+        server.is_standalone = true;
+        let out = delta_with_tasks(&server, Path::new("."), "HEAD", &delta).await;
+        assert!(!out.contains("\"tasks\""), "{out}");
+        assert!(calls.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn objectives_args_pass_each_path_as_one_argument() {
+        assert_eq!(
+            objectives_args(Some("7"), &["-weird.js".into()]),
+            [
+                "objectives",
+                "--output-format",
+                "json",
+                "--project-id",
+                "7",
+                "--path=-weird.js"
+            ]
+        );
+    }
 
     fn snapshot() -> Value {
         json!({
