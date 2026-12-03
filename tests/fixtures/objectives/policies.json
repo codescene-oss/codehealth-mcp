@@ -1,0 +1,22 @@
+{
+  "policies": [
+    {
+      "areaId": 1,
+      "createdBy": "Ada",
+      "revision": 1,
+      "metricId": "average-code-health",
+      "thresholdOperator": "greater-than-or-equal",
+      "enforcementContexts": [
+        "mcp-review",
+        "pr-gate"
+      ],
+      "createdAt": "2026-12-03T13:28:02.637622Z",
+      "revisedAt": "2026-12-03T13:28:02.637622Z",
+      "createdByDisplayName": "Ada",
+      "thresholdMode": "absolute",
+      "id": 1,
+      "revisedBy": "Ada",
+      "thresholdValue": 9.0
+    }
+  ]
+}

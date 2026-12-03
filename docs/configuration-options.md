@@ -481,6 +481,7 @@ Changes to this setting require a server restart to take effect.
 | `list_technical_debt_goals_for_project_file`    | Technical debt goals for a specific file      |
 | `list_technical_debt_hotspots_for_project`      | Technical debt hotspots for a project         |
 | `list_technical_debt_hotspots_for_project_file` | Technical debt hotspots for a specific file   |
+| `list_code_health_tasks`                        | Policies, Targets and Tasks of a repository   |
 | `code_ownership_for_path`                       | Code ownership lookup for a file or directory |
 
 

@@ -201,6 +201,7 @@ pub const CONFIGURABLE_TOOL_NAMES: &[&str] = &[
     "list_technical_debt_goals_for_project_file",
     "list_technical_debt_hotspots_for_project",
     "list_technical_debt_hotspots_for_project_file",
+    "list_code_health_tasks",
     "code_ownership_for_path",
 ];
 
