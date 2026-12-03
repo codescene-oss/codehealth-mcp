@@ -1,6 +1,8 @@
-//! End-to-end tests of `list_code_health_tasks`: the MCP server runs the real
-//! embedded `cs objectives`, which reads Policies, Targets and Goals from a fake
-//! CodeScene API and evaluates the Goals against the files of a local repository.
+//! End-to-end tests of Code Health tasks: `list_code_health_tasks`, and the `tasks` of
+//! `code_health_review`, `pre_commit_code_health_safeguard` and `analyze_change_set`.
+//! The MCP server runs the real embedded `cs objectives`, which reads Policies,
+//! Targets and Goals from a fake CodeScene API and evaluates the Goals against the
+//! files of a local repository.
 //!
 //! The license check still goes to CodeScene with `CS_ACCESS_TOKEN`, as for the
 //! other CLI tools. Only the objectives API is faked, via `CS_CLOUD_REBORN_API_URL`.
@@ -11,7 +13,6 @@ use super::fake_http_server::FakeHttpServer;
 use super::*;
 
 const TIMEOUT: Duration = Duration::from_secs(120);
-const UNSUPPORTED_CLI: &str = "may not support `cs objectives`";
 
 fn fixture(name: &str) -> &'static str {
     match name {
@@ -161,17 +162,6 @@ fn run_tasks(
     }
 }
 
-/// Whether the embedded CLI predates `cs objectives`, reported as a skip.
-fn objectives_unsupported(env: &mut TasksEnv) -> bool {
-    let args = json!({"git_repository_path": env.repo_dir.to_string_lossy(), "task_id": 0});
-    let (text, _) = call(env, "list_code_health_tasks", args);
-    let unsupported = text.contains(UNSUPPORTED_CLI);
-    if unsupported {
-        eprintln!("  SKIP: the embedded cs CLI does not support `cs objectives` yet");
-    }
-    unsupported
-}
-
 fn git(repo_dir: &Path, args: &[&str]) {
     let status = std::process::Command::new("git")
         .args(args)
@@ -202,9 +192,6 @@ fn task_ids(result: &serde_json::Value) -> Vec<i64> {
 /// A review of a file Tasks are about includes those Tasks.
 pub fn test_review_includes_the_tasks_of_the_file() {
     let mut env = start_env(Some("1"), &[]);
-    if objectives_unsupported(&mut env) {
-        return;
-    }
     let file = env.repo_dir.join("src/services/order_processor.py");
     let (text, review) = call(
         &mut env,
@@ -221,9 +208,6 @@ pub fn test_review_includes_the_tasks_of_the_file() {
 /// A review of a file no Task is about is the plain review.
 pub fn test_review_without_tasks_is_unchanged() {
     let mut env = start_env(Some("1"), &[]);
-    if objectives_unsupported(&mut env) {
-        return;
-    }
     let file = env.repo_dir.join("src/auth/AuthService.js");
     let (text, review) = call(
         &mut env,
@@ -240,9 +224,6 @@ pub fn test_review_without_tasks_is_unchanged() {
 /// Health did not change.
 pub fn test_safeguard_includes_the_tasks_of_changed_files() {
     let mut env = start_env(Some("1"), &[]);
-    if objectives_unsupported(&mut env) {
-        return;
-    }
     append(&env.repo_dir, "src/utils/calculator.py", "\n# reviewed\n");
     let repo = env.repo_dir.to_string_lossy().to_string();
     let (text, result) = call(
@@ -260,9 +241,6 @@ pub fn test_safeguard_includes_the_tasks_of_changed_files() {
 /// The change set analysis includes the Tasks of the files changed on the branch.
 pub fn test_change_set_includes_the_tasks_of_changed_files() {
     let mut env = start_env(Some("1"), &[]);
-    if objectives_unsupported(&mut env) {
-        return;
-    }
     git(&env.repo_dir, &["checkout", "-q", "-b", "feature"]);
     append(
         &env.repo_dir,
@@ -285,18 +263,11 @@ pub fn test_change_set_includes_the_tasks_of_changed_files() {
     assert_eq!(task_ids(&result), vec![1, 2, 3, 4], "{result}");
 }
 
-/// The parsed result, or None when the embedded CLI predates `cs objectives`, which
-/// is reported and skipped until the pinned CLI includes it.
-fn tasks_result(run: &TasksRun) -> Option<&serde_json::Value> {
-    if run.text.contains(UNSUPPORTED_CLI) {
-        eprintln!("  SKIP: the embedded cs CLI does not support `cs objectives` yet");
-        return None;
-    }
-    Some(
-        run.result
-            .as_ref()
-            .unwrap_or_else(|| panic!("Expected a JSON result, got: {}", run.text)),
-    )
+/// The parsed result of `run`.
+fn tasks_result(run: &TasksRun) -> &serde_json::Value {
+    run.result
+        .as_ref()
+        .unwrap_or_else(|| panic!("Expected a JSON result, got: {}", run.text))
 }
 
 fn group_of<'a>(result: &'a serde_json::Value, kind: &str) -> &'a serde_json::Value {
@@ -320,9 +291,7 @@ fn task<'a>(group: &'a serde_json::Value, id: i64) -> &'a serde_json::Value {
 /// The Policy and the Target come with their Tasks, each evaluated against the checkout.
 pub fn test_lists_policies_targets_and_tasks() {
     let run = run_tasks(json!({"project_id": 1}), None, &[]);
-    let Some(result) = tasks_result(&run) else {
-        return;
-    };
+    let result = tasks_result(&run);
 
     assert_eq!(result["state"], "ok", "{result}");
     assert_eq!(result["project"]["id"], "1");
@@ -367,9 +336,7 @@ pub fn test_lists_policies_targets_and_tasks() {
 /// With task_id, only that Task and its parent are returned.
 pub fn test_task_id_narrows_to_one_task() {
     let run = run_tasks(json!({"project_id": 1, "task_id": 4}), None, &[]);
-    let Some(result) = tasks_result(&run) else {
-        return;
-    };
+    let result = tasks_result(&run);
 
     let groups = result["groups"].as_array().expect("groups");
     assert_eq!(groups.len(), 1, "{result}");
@@ -381,9 +348,7 @@ pub fn test_task_id_narrows_to_one_task() {
 /// Without project_id, default_project_id selects the project.
 pub fn test_default_project_id_selects_the_project() {
     let run = run_tasks(json!({}), Some("1"), &[]);
-    let Some(result) = tasks_result(&run) else {
-        return;
-    };
+    let result = tasks_result(&run);
 
     assert_eq!(result["state"], "ok", "{result}");
     assert_eq!(result["summary"]["tasks"], 5);
@@ -392,9 +357,7 @@ pub fn test_default_project_id_selects_the_project() {
 /// A project the user cannot see explains why there are no tasks.
 pub fn test_unknown_project_has_no_tasks() {
     let run = run_tasks(json!({"project_id": 999}), None, &[]);
-    let Some(result) = tasks_result(&run) else {
-        return;
-    };
+    let result = tasks_result(&run);
 
     assert_eq!(result["state"], "no-project", "{result}");
     assert!(result["message"]
@@ -411,9 +374,7 @@ pub fn test_feature_off_is_reported() {
         None,
         &["/api/policies", "/api/targets", "/api/goals"],
     );
-    let Some(result) = tasks_result(&run) else {
-        return;
-    };
+    let result = tasks_result(&run);
 
     assert_eq!(result["state"], "off", "{result}");
     assert_eq!(
@@ -425,9 +386,7 @@ pub fn test_feature_off_is_reported() {
 /// The objectives are read from the configured API with the access token.
 pub fn test_reads_the_objectives_api_with_the_token() {
     let run = run_tasks(json!({"project_id": 1}), None, &[]);
-    if tasks_result(&run).is_none() {
-        return;
-    }
+    tasks_result(&run);
 
     let requests = run.server.get_requests();
     let goals = requests
