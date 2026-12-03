@@ -20,6 +20,7 @@ mod git_repository;
 mod hashing;
 mod http;
 mod license;
+mod objectives;
 mod logging;
 mod platform;
 mod prompts;
@@ -82,9 +83,9 @@ use crate::http::HttpClient;
 use crate::repository_projects::RepositoryProjectsCache;
 use crate::tools::validation::Validator;
 use crate::tools::{
-    BusinessCaseParam, ChangeSetParam, DownloadSkillParam, FilePathParam, GetConfigParam,
-    GitRepoParam, LoginParam, LogoutParam, OptionalContext, OwnershipParam, ProjectFileParam,
-    ProjectParam, RulesConfigListThresholdsParam, RulesConfigSetRuleParam,
+    BusinessCaseParam, ChangeSetParam, CodeHealthTasksParam, DownloadSkillParam, FilePathParam,
+    GetConfigParam, GitRepoParam, LoginParam, LogoutParam, OptionalContext, OwnershipParam,
+    ProjectFileParam, ProjectParam, RulesConfigListThresholdsParam, RulesConfigSetRuleParam,
     RulesConfigSetThresholdParam, RulesConfigValidateParam, SetConfigParam, SkillNameParam,
     SwitchAccountParam, SyncSkillsParam,
 };
@@ -280,6 +281,18 @@ impl CodeSceneServer {
         Parameters(params): Parameters<ChangeSetParam>,
     ) -> Result<CallToolResult, ErrorData> {
         tools::analyze_change_set::handle(self, params).await
+    }
+
+    #[tool(
+        description = "List the Code Health tasks that cover a repository: the Policies and Targets set in CodeScene, and the Goals under them, shown as Tasks, as in the Tasks tab of the CodeScene IDE extensions. Each Task is evaluated against the files in the local checkout.\n\nWhen to use:\n    Use this to find out what CodeScene asks this repository to improve, to pick a Task to work on, and, after changing files, with task_id to confirm the Task is fixed in your checkout before committing.\n\nTerminology:\n    - Policy: a rule the organization requires, such as a minimum Code Health.\n    - Target: a Code Health level a team aims for in an Area.\n    - Task: a Goal, a concrete piece of work under a Policy or Target: files that must reach a Code Health threshold, or a Code Health finding (recommendation) in a function to resolve.\n\nLimitations:\n    - Requires a CodeScene account with Policies, Targets and Goals; not available with a standalone license.\n    - Results that cover a whole Area are \"CodeScene only\": they can only be evaluated by CodeScene after analysis.\n    - The project is project_id, else default_project_id, else the one the repository's git remotes identify.\n\nReturns:\n    A JSON object with:\n      - state: \"ok\", or why there are no tasks (\"signed-out\", \"no-project\", \"no-area\", \"off\", \"unavailable\"), with a message.\n      - summary: counts of tasks, open (violated in your checkout), fixed and not_checked.\n      - groups: each Policy or Target (parent) with progress and its tasks; tasks without one are under \"Other tasks\".\n        Each task has id, title, status, in_your_checkout, at_codescene, optional recommendation (function, code_health_issues),\n        and files with path, line, status, now and needs (current and required Code Health).\n      - next_steps: how to fix an open Task.\n\nOn failure:\n    If this tool returns an error (e.g., the CLI cannot run, or CodeScene cannot be reached), run the verify_installation tool to diagnose the cause, then report the failing checks and how to fix them.\n\nExample:\n    Call with git_repository_path=\"/repo\", pick an open Task, improve its files guided by code_health_review, then call again with task_id to confirm it is fixed.",
+        input_schema = inlined_schema_for::<CodeHealthTasksParam>(),
+        annotations(read_only_hint = true)
+    )]
+    async fn list_code_health_tasks(
+        &self,
+        Parameters(params): Parameters<CodeHealthTasksParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::list_code_health_tasks::handle(self, params).await
     }
 
     #[tool(

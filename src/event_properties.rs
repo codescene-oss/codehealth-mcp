@@ -78,6 +78,10 @@ pub fn select_project_properties() -> Value {
     json!({})
 }
 
+pub fn tasks_properties() -> Value {
+    json!({})
+}
+
 pub fn goals_properties(_project_id: i64, _goal_count: usize) -> Value {
     json!({})
 }

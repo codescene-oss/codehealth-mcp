@@ -115,6 +115,12 @@ List the technical debt goals for a project. Use to see all files in a project t
 
 List the technical debt goals for a specific file in a project. Use when you need goal details for one file before planning targeted refactoring work. Returns data from the latest available analysis.
 
+### `list_code_health_tasks`
+
+**Availability:** CodeScene Core users (cloud or on-prem)
+
+List the Policies, Targets and Goals that cover a local repository, worded like the Tasks tab of the CodeScene IDE extensions: each Policy and Target is shown with its Goals, which are shown as Tasks. Every Task is evaluated against the files in your checkout, so an agent can pick an open Task, improve its files, and call the tool again with `task_id` to confirm the Task is fixed before committing. Returns, per Task, its status in your checkout and at CodeScene, and the files with their current (`now`) and required (`needs`) Code Health, or the Code Health issues of the function to fix. The project is `project_id`, else `default_project_id`, else the one the repository's git remotes identify.
+
 ### `code_ownership_for_path`
 
 **Availability:** CodeScene Core users (cloud or on-prem)
@@ -238,6 +244,7 @@ In VS Code Copilot Chat, invoke them from the slash-command / prompt picker (`mc
 | `list_technical_debt_hotspots_for_project_file` | CodeScene Core users (cloud or on-prem) |
 | `list_technical_debt_goals_for_project` | CodeScene Core users (cloud or on-prem) |
 | `list_technical_debt_goals_for_project_file` | CodeScene Core users (cloud or on-prem) |
+| `list_code_health_tasks` | CodeScene Core users (cloud or on-prem) |
 | `code_ownership_for_path` | CodeScene Core users (cloud or on-prem) |
 | `show_mcp_usage_overview` | CodeScene Core users (cloud or on-prem) |
 | `get_config` | All Users |

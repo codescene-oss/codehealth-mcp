@@ -13,6 +13,7 @@ pub mod explain_code_health;
 pub mod explain_code_health_productivity;
 pub mod get_config;
 pub mod get_skill_manifest;
+pub mod list_code_health_tasks;
 pub mod list_skills;
 pub mod list_technical_debt_goals_for_project;
 pub mod list_technical_debt_goals_for_project_file;
@@ -89,6 +90,23 @@ pub struct BusinessCaseParam {
 pub struct GitRepoParam {
     /// Absolute path to the local git repository to analyze.
     pub git_repository_path: String,
+}
+
+/// Parameters for listing the Code Health tasks of a repository.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct CodeHealthTasksParam {
+    /// Absolute path to the local git repository.
+    pub git_repository_path: String,
+
+    /// Optional CodeScene project ID. Defaults to default_project_id, else the
+    /// project the repository's git remotes identify.
+    #[serde(default)]
+    pub project_id: Option<i64>,
+
+    /// Optional ID of one Task. Only that Task and its Policy or Target are
+    /// returned, for example to confirm it is fixed after changing files.
+    #[serde(default)]
+    pub task_id: Option<i64>,
 }
 
 /// Parameters for analyzing a change set (branch diff).
