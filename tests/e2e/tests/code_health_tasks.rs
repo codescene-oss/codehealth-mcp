@@ -205,6 +205,31 @@ pub fn test_review_includes_the_tasks_of_the_file() {
     assert_eq!(review["tasks"]["groups"][0]["parent"]["kind"], "Target");
 }
 
+/// The score of a file Tasks are about includes those left to fix, and a file whose
+/// only Task is fixed gets the score alone.
+pub fn test_score_includes_the_open_tasks_of_the_file() {
+    let mut env = start_env(Some("1"), &[]);
+    let file = env.repo_dir.join("src/services/order_processor.py");
+    let (text, score) = call(
+        &mut env,
+        "code_health_score",
+        json!({"file_path": file.to_string_lossy()}),
+    );
+    let score = score.unwrap_or_else(|| panic!("Expected a JSON score, got: {text}"));
+    assert!(score["score"].is_number(), "{score}");
+    assert_open_tasks_of_the_order_processor(&task_ids(&score), &score);
+
+    let fixed = env.repo_dir.join("src/utils/calculator.py");
+    let (text, score) = call(
+        &mut env,
+        "code_health_score",
+        json!({"file_path": fixed.to_string_lossy()}),
+    );
+    let score = score.unwrap_or_else(|| panic!("Expected a JSON score, got: {text}"));
+    assert!(score["score"].is_number(), "{score}");
+    assert!(score.get("tasks").is_none(), "{score}");
+}
+
 /// The Tasks of the order processor that are left to fix: Task 4, below its threshold,
 /// and those of Tasks 1 to 3 whose finding is still present. A fixed one is left out.
 fn assert_open_tasks_of_the_order_processor(ids: &[i64], result: &serde_json::Value) {

@@ -444,6 +444,28 @@ pub(crate) async fn tasks_for_files(
     (presented["state"] == "ok" && listed).then_some(presented)
 }
 
+/// The repository root of `file` and its path relative to it, with `/` separators.
+fn repo_relative(file: &Path) -> Option<(std::path::PathBuf, String)> {
+    let file = std::fs::canonicalize(file).ok()?;
+    let root = std::fs::canonicalize(crate::cli::find_git_root(&file)?).ok()?;
+    let rel = file
+        .strip_prefix(&root)
+        .ok()?
+        .to_string_lossy()
+        .replace('\\', "/");
+    Some((root, rel))
+}
+
+/// The Tasks left to fix about `file`, see `tasks_for_files`. None in standalone mode,
+/// where there are no Tasks, and for a file outside a git repository.
+pub(crate) async fn tasks_for_file(server: &crate::CodeSceneServer, file: &Path) -> Option<Value> {
+    if server.is_standalone {
+        return None;
+    }
+    let (root, rel) = repo_relative(file)?;
+    tasks_for_files(&*server.cli_runner, &root, &[rel]).await
+}
+
 /// The JSON of `delta` with the Tasks covering the changed files, unless `server` is
 /// standalone, where there are no Tasks. `repo` is any path in the repository; the changed files are
 /// those `delta` names and those that differ from `revision`, as the delta only names

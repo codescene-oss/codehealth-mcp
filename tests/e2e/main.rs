@@ -436,6 +436,7 @@ e2e_tests!(code_health_tasks {
     test_code_health_tasks_feature_off => test_feature_off_is_reported,
     test_code_health_tasks_reads_objectives_api_with_token => test_reads_the_objectives_api_with_the_token,
     test_code_health_tasks_in_review => test_review_includes_the_tasks_of_the_file,
+    test_code_health_tasks_in_score => test_score_includes_the_open_tasks_of_the_file,
     test_code_health_tasks_review_without_tasks => test_review_without_tasks_is_unchanged,
     test_code_health_tasks_in_safeguard => test_safeguard_includes_the_tasks_of_changed_files,
     test_code_health_tasks_in_change_set => test_change_set_includes_the_tasks_of_changed_files,

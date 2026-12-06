@@ -4,7 +4,6 @@ use rmcp::model::{CallToolResult, ContentBlock as Content};
 use rmcp::ErrorData;
 
 use crate::analytics_attribution::AnalyticsContext;
-use crate::cli;
 use crate::docker;
 use crate::objectives;
 use crate::event_properties;
@@ -72,24 +71,10 @@ pub(crate) async fn handle(
     }
 }
 
-/// The repository root of `file` and its path relative to it, with `/` separators.
-fn repo_relative(file: &Path) -> Option<(std::path::PathBuf, String)> {
-    let file = std::fs::canonicalize(file).ok()?;
-    let root = std::fs::canonicalize(cli::find_git_root(&file)?).ok()?;
-    let rel = file.strip_prefix(&root).ok()?.to_string_lossy().replace('\\', "/");
-    Some((root, rel))
-}
-
-/// The `review` JSON with the Tasks covering `file`, see `objectives::with_tasks`.
-/// Unchanged in standalone mode, where there are no Tasks, and when it is not JSON.
+/// The `review` JSON with the Tasks left to fix about `file`, see
+/// `objectives::tasks_for_file`. Unchanged when there are none or it is not JSON.
 async fn with_file_tasks(server: &CodeSceneServer, file: &Path, review: String) -> String {
-    if server.is_standalone {
-        return review;
-    }
-    let Some((root, rel)) = repo_relative(file) else {
-        return review;
-    };
-    let Some(tasks) = objectives::tasks_for_files(&*server.cli_runner, &root, &[rel]).await else {
+    let Some(tasks) = objectives::tasks_for_file(server, file).await else {
         return review;
     };
     match serde_json::from_str::<serde_json::Value>(&review) {

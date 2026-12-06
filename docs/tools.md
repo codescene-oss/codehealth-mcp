@@ -18,7 +18,7 @@ file, not a glob pattern. Paths containing brackets, such as Next.js dynamic rou
 
 **Availability:** All Users
 
-Calculate the Code Health score for a single source file. Returns one numeric score from 10.0 (optimal) to 1.0 (worst). Use for quick triage, ranking files by maintainability, or checking whether a refactoring improved file-level quality.
+Calculate the Code Health score for a single source file. Returns JSON with `score`, one numeric score from 10.0 (optimal) to 1.0 (worst). Use for quick triage, ranking files by maintainability, or checking whether a refactoring improved file-level quality. For CodeScene Core users, the result also includes `tasks` when Policies or Targets have Tasks not yet fixed in your checkout about the file, in the same shape as `list_code_health_tasks`.
 
 ### `code_health_review`
 
