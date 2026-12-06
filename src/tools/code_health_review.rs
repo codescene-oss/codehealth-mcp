@@ -5,6 +5,7 @@ use rmcp::ErrorData;
 
 use crate::analytics_attribution::AnalyticsContext;
 use crate::docker;
+use crate::objectives;
 use crate::event_properties;
 use crate::tools::common::{run_review, tool_error};
 use crate::tools::validation::CliCheck;
@@ -51,6 +52,7 @@ pub(crate) async fn handle(
                 &output,
             );
             server.track_with_context("code-health-review", props, analytics_context);
+            let output = with_file_tasks(server, fp, output).await;
             let text = server.maybe_version_warning(&output).await;
             Ok(CallToolResult::success(vec![Content::text(text)]))
         }
@@ -66,6 +68,21 @@ pub(crate) async fn handle(
             );
             Ok(tool_error(format!("Error: {e}")))
         }
+    }
+}
+
+/// The `review` JSON with the Tasks left to fix about `file`, see
+/// `objectives::tasks_for_file`. Unchanged when there are none or it is not JSON.
+async fn with_file_tasks(server: &CodeSceneServer, file: &Path, review: String) -> String {
+    let Some(tasks) = objectives::tasks_for_file(server, file).await else {
+        return review;
+    };
+    match serde_json::from_str::<serde_json::Value>(&review) {
+        Ok(serde_json::Value::Object(mut map)) => {
+            map.insert("tasks".into(), tasks);
+            serde_json::Value::Object(map).to_string()
+        }
+        _ => review,
     }
 }
 
@@ -87,6 +104,24 @@ mod tests {
         AnalyticsContext::Path(PathBuf::from(path))
     }
 
+    async fn review_file(
+        server: &crate::CodeSceneServer,
+        file_path: &str,
+    ) -> rmcp::model::CallToolResult {
+        let params = FilePathParam {
+            file_path: file_path.to_string(),
+        };
+        server.code_health_review(Parameters(params)).await.unwrap()
+    }
+
+    fn error_event(error_kind: &str, path: &str) -> RecordedTrackingCall {
+        RecordedTrackingCall::Error {
+            tool: "code-health-review".to_string(),
+            error_kind: error_kind.to_string(),
+            context: path_context(path),
+        }
+    }
+
     #[tokio::test]
     async fn rejects_missing_token() {
         let _g = clear_token();
@@ -100,11 +135,7 @@ mod tests {
             .await
             .unwrap();
         assert_token_error(&result);
-        probe.assert_single(RecordedTrackingCall::Error {
-                tool: "code-health-review".to_string(),
-                error_kind: "authentication_unavailable".to_string(),
-                context: path_context("/tmp/f.rs"),
-            });
+        probe.assert_single(error_event("authentication_unavailable", "/tmp/f.rs"));
     }
 
     #[tokio::test]
@@ -115,16 +146,9 @@ mod tests {
             "File type not supported: .xyz",
         );
         let probe = TrackingProbe::install(&mut server);
-        let params = FilePathParam {
-            file_path: "/tmp/test.xyz".to_string(),
-        };
-        let result = server.code_health_review(Parameters(params)).await.unwrap();
+        let result = review_file(&server, "/tmp/test.xyz").await;
         assert_error_contains(&result, "File type not supported");
-        probe.assert_single(RecordedTrackingCall::Error {
-                tool: "code-health-review".to_string(),
-                error_kind: "unsupported_file_type".to_string(),
-                context: path_context("/tmp/test.xyz"),
-            });
+        probe.assert_single(error_event("unsupported_file_type", "/tmp/test.xyz"));
     }
 
     #[tokio::test]
@@ -134,10 +158,7 @@ mod tests {
             r#"{"score":9.5,"review":[]}"#,
         ));
         let probe = TrackingProbe::install(&mut server);
-        let params = FilePathParam {
-            file_path: "/tmp/test.rs".to_string(),
-        };
-        let result = server.code_health_review(Parameters(params)).await.unwrap();
+        let result = review_file(&server, "/tmp/test.rs").await;
         assert_success_contains(&result, "9.5");
         probe.assert_single(RecordedTrackingCall::Event {
                 name: "code-health-review".to_string(),
@@ -155,11 +176,7 @@ mod tests {
         ]);
         let calls = cli.calls();
         let server = make_cli_mock_server(cli);
-        let params = FilePathParam {
-            file_path: "/tmp/test.rs".to_string(),
-        };
-
-        let result = server.code_health_review(Parameters(params)).await.unwrap();
+        let result = review_file(&server, "/tmp/test.rs").await;
 
         assert_success_contains(&result, "9.5");
         let calls = calls.lock().unwrap();
@@ -183,15 +200,61 @@ mod tests {
         let _g = set_token("tok");
         let mut server = make_cli_mock_server(MockCliRunner::with_err(1, "review failed"));
         let probe = TrackingProbe::install(&mut server);
-        let params = FilePathParam {
-            file_path: "/tmp/test.rs".to_string(),
-        };
-        let result = server.code_health_review(Parameters(params)).await.unwrap();
+        let result = review_file(&server, "/tmp/test.rs").await;
         assert_error_contains(&result, "review failed");
-        probe.assert_single(RecordedTrackingCall::Error {
-                tool: "code-health-review".to_string(),
-                error_kind: "non_zero_exit".to_string(),
-                context: path_context("/tmp/test.rs"),
-            });
+        probe.assert_single(error_event("non_zero_exit", "/tmp/test.rs"));
     }
+    fn repo_with_file() -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".git")).unwrap();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        let file = dir.path().join("src/orders.py");
+        std::fs::write(&file, "def f():\n    return 1\n").unwrap();
+        (dir, file.to_string_lossy().to_string())
+    }
+
+    const TASKS: &str = r#"{"state":"ok","objectives":[{"kind":"goal","id":4,"metric-id":"hotspot-code-health",
+        "threshold":{"operator":"greater-than-or-equal","mode":"absolute","value":9.0},
+        "local":{"result":"violated","reason":"threshold-not-met",
+        "files":[{"path":"src/orders.py","result":"violated","reason":"threshold-not-met","value":6.0,"comparison-value":9.0}]}}]}"#;
+
+    #[tokio::test]
+    async fn adds_the_tasks_covering_the_file() {
+        let _g = set_token("tok");
+        let (_dir, file) = repo_with_file();
+        let cli = MockCliRunner::with_responses(vec![
+            Ok(r#"{"score":6.0,"review":[]}"#.to_string()),
+            Ok(TASKS.to_string()),
+        ]);
+        let calls = cli.calls();
+        let server = make_cli_mock_server(cli);
+        let result = review_file(&server, &file).await;
+        let text = crate::tests::result_text(&result);
+        let review: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(review["score"], serde_json::json!(6.0));
+        assert_eq!(review["tasks"]["summary"]["open"], serde_json::json!(1));
+        assert_eq!(
+            review["tasks"]["groups"][0]["tasks"][0]["files"][0]["needs"],
+            serde_json::json!(9.0)
+        );
+        assert_eq!(
+            calls.lock().unwrap()[1].last().map(String::as_str),
+            Some("--path=src/orders.py")
+        );
+    }
+
+    #[tokio::test]
+    async fn keeps_the_review_when_tasks_cannot_be_read() {
+        let _g = set_token("tok");
+        let (_dir, file) = repo_with_file();
+        let review = r#"{"score":6.0,"review":[]}"#;
+        let cli = MockCliRunner::with_responses(vec![
+            Ok(review.to_string()),
+            Err(crate::errors::CliError::NonZeroExit { code: 1, stderr: "boom".into() }),
+        ]);
+        let server = make_cli_mock_server(cli);
+        let result = review_file(&server, &file).await;
+        assert_eq!(crate::tests::result_text(&result), review);
+    }
+
 }

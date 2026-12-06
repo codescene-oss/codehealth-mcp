@@ -162,6 +162,8 @@ impl DockerBackend {
     const PASSTHROUGH_VARS: &[&str] = &[
         "CS_ACCESS_TOKEN",
         "CS_ONPREM_URL",
+        "CS_CLOUD_REBORN_API_URL",
+        "CS_DEFAULT_PROJECT_ID",
         "CS_VERSION_CHECK_URL",
         "CS_DISABLE_VERSION_CHECK",
         "CS_DISABLE_SETUP_HINT",

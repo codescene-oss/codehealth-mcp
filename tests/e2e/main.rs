@@ -426,6 +426,22 @@ e2e_tests!(ssl_cli_truststore {
 });
 
 // --- SSL CLI CA Bundle ---
+// --- Code Health tasks (Policies, Targets, Goals) ---
+e2e_tests!(code_health_tasks {
+    test_code_health_tasks_lists_policies_targets_and_tasks => test_lists_policies_targets_and_tasks,
+    test_code_health_tasks_task_id_narrows_to_one_task => test_task_id_narrows_to_one_task,
+    test_code_health_tasks_task_id_shows_a_fixed_task => test_task_id_shows_a_fixed_task,
+    test_code_health_tasks_default_project_id => test_default_project_id_selects_the_project,
+    test_code_health_tasks_unknown_project => test_unknown_project_has_no_tasks,
+    test_code_health_tasks_feature_off => test_feature_off_is_reported,
+    test_code_health_tasks_reads_objectives_api_with_token => test_reads_the_objectives_api_with_the_token,
+    test_code_health_tasks_in_review => test_review_includes_the_tasks_of_the_file,
+    test_code_health_tasks_in_score => test_score_includes_the_open_tasks_of_the_file,
+    test_code_health_tasks_review_without_tasks => test_review_without_tasks_is_unchanged,
+    test_code_health_tasks_in_safeguard => test_safeguard_includes_the_tasks_of_changed_files,
+    test_code_health_tasks_in_change_set => test_change_set_includes_the_tasks_of_changed_files,
+});
+
 e2e_tests!(ssl_cli_ca_bundle {
     test_ssl_cli_connectivity_passes_with_ca_bundle => test_cli_connectivity_passes_with_ca_bundle,
     test_ssl_cli_connectivity_fails_without_ca_bundle => test_cli_connectivity_fails_without_ca_bundle,
