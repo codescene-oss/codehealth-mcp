@@ -160,6 +160,15 @@ e2e_tests!(pre_commit_code_health_safeguard {
     test_pre_commit_reports_no_files_modified_for_empty_staging_area => test_reports_no_files_modified_for_empty_staging_area,
 });
 
+// --- Code Ownership ---
+e2e_tests!(code_ownership {
+    test_ownership_current_and_former_contributors,
+    test_ownership_missing_and_conflicting_status,
+    test_ownership_unavailable_author_statistics,
+    test_ownership_malformed_author_statistics,
+    test_ownership_empty_results_skip_statistics,
+});
+
 // --- Business Case ---
 e2e_tests!(business_case {
     test_business_case_basic_response,

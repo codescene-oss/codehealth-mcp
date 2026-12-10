@@ -40,6 +40,7 @@ pub mod automatic_account_switching;
 pub mod bundled_docs;
 pub mod business_case;
 pub mod cloudfront_headers;
+pub mod code_ownership;
 pub mod configure;
 pub mod core_tools;
 pub mod discovery_fallback;
