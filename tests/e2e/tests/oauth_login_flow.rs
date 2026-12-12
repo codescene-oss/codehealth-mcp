@@ -6,10 +6,11 @@
 //! 1. MCP `login` → `cs auth login --client mcp`
 //! 2. CLI discovers OAuth via empty `POST /oauth2/token` on `CS_ONPREM_URL`
 //! 3. CLI opens a browser to `/oauth2/auth` — but the CLI uses the OS-native
-//!    opener (`open` on macOS, `xdg-open` on Linux, `cmd /c start` on Windows),
+//!    opener (`open` on macOS, `xdg-open` on Linux, PowerShell on WSL,
+//!    `cmd /c start` on Windows),
 //!    which ignores `$BROWSER`. To stay headless we prepend a shim directory to
-//!    `PATH` containing fake `open`/`xdg-open` executables that forward the URL
-//!    to a tiny in-process HTTP helper instead of launching the real browser.
+//!    `PATH` containing fake `open`/`xdg-open`/`powershell.exe` executables that
+//!    forward the URL to a tiny HTTP helper instead of launching the real browser.
 //! 4. Mock redirects to `http://127.0.0.1:19876/callback` with `code` + `state`
 //! 5. CLI exchanges the code (PKCE) and returns signed-in JSON
 //! 6. MCP persists `CS_OAUTH_*` into an isolated `CS_CONFIG_DIR`
@@ -32,15 +33,19 @@ const PATH_SEPARATOR: &str = ":";
 
 /// Tiny HTTP client that stands in for the browser: it fetches the CLI's
 /// authorize URL headlessly and follows a single 302 to the localhost
-/// callback. Installed on `PATH` as `open`/`xdg-open` so the CLI's native
-/// browser launcher invokes it instead of a real browser.
+/// callback. Installed on `PATH` as the native browser openers, including
+/// `powershell.exe` on WSL, so the CLI never launches a real browser.
 const BROWSER_HELPER_RS: &str = r##"use std::env;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
 fn main() {
-    let url = env::args().nth(1).expect("url argument required");
+    let argument = env::args().last().expect("url argument required");
+    let url = match argument.strip_prefix("Start-Process -FilePath '") {
+        Some(literal) => literal.strip_suffix('\'').expect("quoted PowerShell URL").replace("''", "'"),
+        None => argument,
+    };
     let url = url.trim().trim_matches(|c| c == '\'' || c == '"');
     eprintln!("oauth-browser-helper opening {url}");
     match fetch(url) {
@@ -99,6 +104,8 @@ struct OAuthFlowEnv {
     env: Vec<(String, String)>,
     repo_dir: PathBuf,
     config_dir: PathBuf,
+    #[cfg(target_os = "linux")]
+    browser_dir: PathBuf,
     server: FakeOAuthServer,
     _tmp: tempfile::TempDir,
     _cli_home: tempfile::TempDir,
@@ -111,8 +118,8 @@ struct BrowserShim {
     /// The compiled helper binary. Suitable for `$BROWSER` on platforms that
     /// honor it.
     helper: PathBuf,
-    /// Directory containing `open`/`xdg-open` (Unix) or `open.cmd` (Windows)
-    /// shims that forward to `helper`. Prepend this to `PATH`.
+    /// Directory containing native browser opener shims that forward to
+    /// `helper`. Prepend this to `PATH`.
     path_dir: PathBuf,
 }
 
@@ -151,16 +158,16 @@ fn compile_browser_helper(dir: &Path) -> BrowserShim {
 }
 
 /// Install fake browser openers into `path_dir` that forward their URL argument
-/// to `helper`. The CLI resolves `open`/`xdg-open`/`cmd` via `PATH`, so placing
-/// these shims first keeps the OAuth flow headless.
+/// to `helper`. Shadowing Unix and WSL browser openers on `PATH` keeps the
+/// OAuth flow headless, including on WSL hosts without a Linux desktop.
 #[cfg(not(windows))]
 fn install_browser_shims(path_dir: &Path, helper: &Path) {
     use std::os::unix::fs::PermissionsExt;
 
-    // macOS uses `open <url>`, Linux uses `xdg-open <url>`. Both receive the URL
-    // as the first argument, exactly like the helper expects.
+    // macOS and Linux pass a URL directly; WSL passes a PowerShell command.
+    // The helper accepts both forms without executing PowerShell code.
     let script = format!("#!/bin/sh\nexec \"{}\" \"$@\"\n", helper.display());
-    for name in ["open", "xdg-open"] {
+    for name in ["open", "xdg-open", "powershell.exe"] {
         let shim = path_dir.join(name);
         std::fs::write(&shim, &script).expect("write browser shim");
         let mut perms = std::fs::metadata(&shim)
@@ -239,10 +246,7 @@ fn oauth_flow_setup(oauth_enabled: bool) -> OAuthFlowEnv {
         })
         .chain(
             [
-                (
-                    "CS_CONFIG_DIR",
-                    config_dir.to_string_lossy().into_owned(),
-                ),
+                ("CS_CONFIG_DIR", config_dir.to_string_lossy().into_owned()),
                 ("CS_ONPREM_URL", server.url()),
                 ("CS_DISABLE_VERSION_CHECK", "1".to_string()),
                 ("CS_DISABLE_TRACKING", "1".to_string()),
@@ -262,6 +266,8 @@ fn oauth_flow_setup(oauth_enabled: bool) -> OAuthFlowEnv {
         env,
         repo_dir,
         config_dir,
+        #[cfg(target_os = "linux")]
+        browser_dir: browser.path_dir,
         server,
         _tmp: temp_dir,
         _cli_home: cli_home,
@@ -339,6 +345,31 @@ pub fn test_oauth_authorization_code_flow_persists_token() {
     assert_eq!(
         log2.authorize_gets, 1,
         "reuse must not hit /oauth2/auth again, log={log2:?}"
+    );
+}
+
+/// A WSL login must use the Windows browser, not depend on a Linux desktop.
+/// Explicit WSL detection also exercises this on ordinary Linux CI hosts.
+#[cfg(target_os = "linux")]
+pub fn test_oauth_wsl_login_without_linux_browser() {
+    if is_docker() {
+        return skip_if_docker("OAuth localhost callback unsupported in Docker");
+    }
+
+    let mut t = oauth_flow_setup(true);
+    t.env.push(("WSL_DISTRO_NAME".into(), "Ubuntu-E2E".into()));
+    std::fs::write(t.browser_dir.join("xdg-open"), "#!/bin/sh\nexit 127\n")
+        .expect("disable Linux browser opener");
+    let mut client = start_client(&t);
+    let response = client
+        .call_tool("login", json!({}), Duration::from_secs(30))
+        .expect("WSL login should complete using PowerShell without a Linux browser");
+    let result = extract_result_text(&response);
+    assert!(result.contains("Successfully signed in"), "got: {result}");
+    assert_eq!(t.server.request_log().auth_code_exchanges, 1);
+    assert_eq!(
+        read_config(&t.config_dir)["oauth_token"],
+        t.server.access_token()
     );
 }
 
