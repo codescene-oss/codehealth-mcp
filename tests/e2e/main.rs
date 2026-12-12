@@ -467,6 +467,8 @@ e2e_tests!(oauth_login {
 
 // --- OAuth Login Flow (real CLI + mock IdP, host-only) ---
 e2e_tests!(oauth_login_flow {
+    #[cfg(target_os = "linux")]
+    test_oauth_wsl_login_without_linux_browser,
     test_oauth_authorization_code_flow_persists_token,
     test_oauth_flow_fails_when_routes_missing,
 });
