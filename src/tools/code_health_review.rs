@@ -27,8 +27,9 @@ pub(crate) async fn handle(
     let fp = Path::new(&file_path);
     if let Err(e) = server.validator.run_checks(&[
         CliCheck::FileExists(fp),
+        // No InsideGitRepo check: the CLI reviews a single file outside
+        // git (it only warns on stderr), using the default Code Health rules.
         CliCheck::SupportedFileType(fp),
-        CliCheck::InsideGitRepo(fp),
     ]) {
         server.track_contextual_err(
             ContextualErrorEvent {
@@ -74,37 +75,45 @@ mod tests {
     use std::path::PathBuf;
 
     use rmcp::handler::server::wrapper::Parameters;
+    use rmcp::model::CallToolResult;
 
     use crate::analytics_attribution::AnalyticsContext;
     use crate::tests::{
         assert_error_contains, assert_success_contains, assert_token_error, clear_token,
-        make_cli_mock_server, make_failing_validator_server, make_server, set_token, MockCliRunner,
+        make_check_recording_server, make_cli_mock_server, make_failing_validator_server,
+        make_server, set_token, MockCliRunner,
     };
     use crate::tools::FilePathParam;
-    use crate::{RecordedTrackingCall, TrackingProbe};
+    use crate::{CodeSceneServer, RecordedTrackingCall, TrackingProbe};
+
+    const REVIEW_OK: &str = r#"{"score":9.5,"review":[]}"#;
 
     fn path_context(path: &str) -> AnalyticsContext {
         AnalyticsContext::Path(PathBuf::from(path))
     }
 
+    async fn review(server: &CodeSceneServer, path: &str) -> CallToolResult {
+        let params = FilePathParam {
+            file_path: path.to_string(),
+        };
+        server.code_health_review(Parameters(params)).await.unwrap()
+    }
+
+    fn review_error(error_kind: &str, path: &str) -> RecordedTrackingCall {
+        RecordedTrackingCall::Error {
+            tool: "code-health-review".to_string(),
+            error_kind: error_kind.to_string(),
+            context: path_context(path),
+        }
+    }
+
     #[tokio::test]
     async fn rejects_missing_token() {
         let _g = clear_token();
-        let params = FilePathParam {
-            file_path: "/tmp/f.rs".to_string(),
-        };
         let mut server = make_server(false);
         let probe = TrackingProbe::install(&mut server);
-        let result = server
-            .code_health_review(Parameters(params))
-            .await
-            .unwrap();
-        assert_token_error(&result);
-        probe.assert_single(RecordedTrackingCall::Error {
-                tool: "code-health-review".to_string(),
-                error_kind: "authentication_unavailable".to_string(),
-                context: path_context("/tmp/f.rs"),
-            });
+        assert_token_error(&review(&server, "/tmp/f.rs").await);
+        probe.assert_single(review_error("authentication_unavailable", "/tmp/f.rs"));
     }
 
     #[tokio::test]
@@ -115,34 +124,21 @@ mod tests {
             "File type not supported: .xyz",
         );
         let probe = TrackingProbe::install(&mut server);
-        let params = FilePathParam {
-            file_path: "/tmp/test.xyz".to_string(),
-        };
-        let result = server.code_health_review(Parameters(params)).await.unwrap();
+        let result = review(&server, "/tmp/test.xyz").await;
         assert_error_contains(&result, "File type not supported");
-        probe.assert_single(RecordedTrackingCall::Error {
-                tool: "code-health-review".to_string(),
-                error_kind: "unsupported_file_type".to_string(),
-                context: path_context("/tmp/test.xyz"),
-            });
+        probe.assert_single(review_error("unsupported_file_type", "/tmp/test.xyz"));
     }
 
     #[tokio::test]
     async fn success_returns_cli_output() {
         let _g = set_token("tok");
-        let mut server = make_cli_mock_server(MockCliRunner::with_ok(
-            r#"{"score":9.5,"review":[]}"#,
-        ));
+        let mut server = make_cli_mock_server(MockCliRunner::with_ok(REVIEW_OK));
         let probe = TrackingProbe::install(&mut server);
-        let params = FilePathParam {
-            file_path: "/tmp/test.rs".to_string(),
-        };
-        let result = server.code_health_review(Parameters(params)).await.unwrap();
-        assert_success_contains(&result, "9.5");
+        assert_success_contains(&review(&server, "/tmp/test.rs").await, "9.5");
         probe.assert_single(RecordedTrackingCall::Event {
-                name: "code-health-review".to_string(),
-                context: path_context("/tmp/test.rs"),
-            });
+            name: "code-health-review".to_string(),
+            context: path_context("/tmp/test.rs"),
+        });
     }
 
     #[tokio::test]
@@ -155,11 +151,8 @@ mod tests {
         ]);
         let calls = cli.calls();
         let server = make_cli_mock_server(cli);
-        let params = FilePathParam {
-            file_path: "/tmp/test.rs".to_string(),
-        };
 
-        let result = server.code_health_review(Parameters(params)).await.unwrap();
+        let result = review(&server, "/tmp/test.rs").await;
 
         assert_success_contains(&result, "9.5");
         let calls = calls.lock().unwrap();
@@ -183,15 +176,20 @@ mod tests {
         let _g = set_token("tok");
         let mut server = make_cli_mock_server(MockCliRunner::with_err(1, "review failed"));
         let probe = TrackingProbe::install(&mut server);
-        let params = FilePathParam {
-            file_path: "/tmp/test.rs".to_string(),
-        };
-        let result = server.code_health_review(Parameters(params)).await.unwrap();
-        assert_error_contains(&result, "review failed");
-        probe.assert_single(RecordedTrackingCall::Error {
-                tool: "code-health-review".to_string(),
-                error_kind: "non_zero_exit".to_string(),
-                context: path_context("/tmp/test.rs"),
-            });
+        assert_error_contains(&review(&server, "/tmp/test.rs").await, "review failed");
+        probe.assert_single(review_error("non_zero_exit", "/tmp/test.rs"));
+    }
+
+    #[tokio::test]
+    async fn does_not_require_git_repository() {
+        let _g = set_token("tok");
+        let (server, requested_checks) =
+            make_check_recording_server(MockCliRunner::with_ok(REVIEW_OK));
+        let result = review(&server, "/tmp/outside-git/test.rs").await;
+        assert_success_contains(&result, "9.5");
+        assert_eq!(
+            *requested_checks.lock().unwrap(),
+            ["file_exists", "supported_file_type"]
+        );
     }
 }
