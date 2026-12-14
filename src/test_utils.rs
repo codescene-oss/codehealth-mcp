@@ -19,11 +19,15 @@ use crate::{CodeSceneServer, ServerDeps};
 /// simulate validation failures in tests.
 pub(crate) struct MockValidator {
     error: Option<ValidationError>,
+    requested_checks: Arc<Mutex<Vec<&'static str>>>,
 }
 
 impl MockValidator {
     pub(crate) fn passing() -> Self {
-        Self { error: None }
+        Self {
+            error: None,
+            requested_checks: Arc::default(),
+        }
     }
 
     pub(crate) fn failing(kind: &'static str, message: &str) -> Self {
@@ -33,12 +37,30 @@ impl MockValidator {
                 kind,
                 detail: None,
             }),
+            requested_checks: Arc::default(),
         }
+    }
+
+    /// Shared log of the check names passed to `run_checks`, in order.
+    pub(crate) fn requested_checks(&self) -> Arc<Mutex<Vec<&'static str>>> {
+        self.requested_checks.clone()
+    }
+}
+
+fn check_name(check: &CliCheck<'_>) -> &'static str {
+    match check {
+        CliCheck::FileExists(_) => "file_exists",
+        CliCheck::SupportedFileType(_) => "supported_file_type",
+        CliCheck::InsideGitRepo(_) => "inside_git_repo",
     }
 }
 
 impl Validator for MockValidator {
-    fn run_checks(&self, _checks: &[CliCheck<'_>]) -> Result<(), ValidationError> {
+    fn run_checks(&self, checks: &[CliCheck<'_>]) -> Result<(), ValidationError> {
+        self.requested_checks
+            .lock()
+            .unwrap()
+            .extend(checks.iter().map(check_name));
         match &self.error {
             Some(e) => Err(ValidationError {
                 message: e.message.clone(),
@@ -222,6 +244,25 @@ pub(crate) fn make_server_with_mocks(
 
 pub(crate) fn make_cli_mock_server(cli: MockCliRunner) -> CodeSceneServer {
     make_server_with_mocks(false, cli, MockHttpClient::new(vec![]))
+}
+
+/// Server with a passing validator that records requested checks, so tests
+/// can assert which preconditions a tool enforces before calling the CLI.
+pub(crate) fn make_check_recording_server(
+    cli: MockCliRunner,
+) -> (CodeSceneServer, Arc<Mutex<Vec<&'static str>>>) {
+    let validator = MockValidator::passing();
+    let requested_checks = validator.requested_checks();
+    let server = CodeSceneServer::new(test_deps(
+        "test-check-recording",
+        false,
+        TestMocks {
+            cli: Arc::new(cli),
+            http: Arc::new(MockHttpClient::new(vec![])),
+            validator: Arc::new(validator),
+        },
+    ));
+    (server, requested_checks)
 }
 
 pub(crate) fn make_failing_validator_server(kind: &'static str, message: &str) -> CodeSceneServer {

@@ -138,21 +138,30 @@ pub fn test_outside_git_repo() {
     assert!(client.start(), "Server should start");
     client.initialize().expect("Initialize should succeed");
 
-    let response = client
-        .call_tool(
-            "code_health_score",
-            json!({"file_path": standalone_file.to_string_lossy()}),
-            Duration::from_secs(60),
-        )
-        .expect("Tool call should succeed");
+    // Single-file review and score do not need git; the CLI only warns.
+    for (tool, expected) in [
+        ("code_health_score", "Code Health score:"),
+        ("code_health_review", "\"score\""),
+    ] {
+        let response = client
+            .call_tool(
+                tool,
+                json!({"file_path": standalone_file.to_string_lossy()}),
+                Duration::from_secs(60),
+            )
+            .expect("Tool call should succeed");
 
-    let result_text = extract_result_text(&response);
+        let result_text = extract_result_text(&response);
 
-    assert!(!result_text.is_empty(), "Should get a response");
-    assert!(
-        !result_text.contains("NoneType") && !result_text.contains("Traceback"),
-        "Should not contain crash errors"
-    );
+        assert!(
+            result_text.contains(expected),
+            "{tool} outside a git repo should succeed, got: {result_text}"
+        );
+        assert!(
+            !result_text.contains("not inside a git repository"),
+            "{tool} should not reject files outside git"
+        );
+    }
 }
 
 fn assert_documentation_tool(tool_name: &str, expected_terms: &[&str]) {

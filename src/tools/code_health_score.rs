@@ -27,8 +27,9 @@ pub(crate) async fn handle(
     let fp = Path::new(&file_path);
     if let Err(e) = server.validator.run_checks(&[
         CliCheck::FileExists(fp),
+        // No InsideGitRepo check: the CLI reviews a single file outside
+        // git (it only warns on stderr), using the default Code Health rules.
         CliCheck::SupportedFileType(fp),
-        CliCheck::InsideGitRepo(fp),
     ]) {
         server.track_contextual_err(
             ContextualErrorEvent {
@@ -79,7 +80,8 @@ mod tests {
 
     use crate::tests::{
         assert_error_contains, assert_success_contains, assert_token_error, clear_token,
-        make_cli_mock_server, make_failing_validator_server, make_server, set_token, MockCliRunner,
+        make_check_recording_server, make_cli_mock_server, make_failing_validator_server,
+        make_server, set_token, MockCliRunner,
     };
     use crate::tools::FilePathParam;
 
@@ -139,5 +141,22 @@ mod tests {
         };
         let result = server.code_health_score(Parameters(params)).await.unwrap();
         assert_error_contains(&result, "score failed");
+    }
+
+    #[tokio::test]
+    async fn does_not_require_git_repository() {
+        let _g = set_token("tok");
+        let (server, requested_checks) = make_check_recording_server(MockCliRunner::with_ok(
+            r#"{"score":9.5,"review":[]}"#,
+        ));
+        let params = FilePathParam {
+            file_path: "/tmp/outside-git/test.rs".to_string(),
+        };
+        let result = server.code_health_score(Parameters(params)).await.unwrap();
+        assert_success_contains(&result, "Code Health score: 9.5");
+        assert_eq!(
+            *requested_checks.lock().unwrap(),
+            ["file_exists", "supported_file_type"]
+        );
     }
 }
