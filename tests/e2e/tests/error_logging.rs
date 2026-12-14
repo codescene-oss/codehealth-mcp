@@ -5,7 +5,8 @@
 //! 2. Reports `license_check_failed` for invalid tokens without leaking them
 //! 3. Logs full error details to a file when file logging is enabled
 //! 4. Respects `CS_LOG_RETENTION_DAYS=0` to disable file logging
-//! 5. Includes file extension detail for unsupported file types
+//! 5. Tracks unsupported file types as `mcp-tool-skipped` (with the file
+//!    extension as detail), not as `mcp-error`
 
 use super::fake_https_server::FakeHttpsServer;
 use super::*;
@@ -81,7 +82,7 @@ fn trigger_error_with_fake_server(
     let result_text = extract_result_text(&response);
 
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
-    while extract_error_payloads(&server.get_payloads()).is_empty()
+    while extract_error_or_skip_payloads(&server.get_payloads()).is_empty()
         && std::time::Instant::now() < deadline
     {
         std::thread::sleep(Duration::from_millis(200));
@@ -93,16 +94,35 @@ fn trigger_error_with_fake_server(
     (result_text, payloads, client)
 }
 
-fn extract_error_payloads(payloads: &[serde_json::Value]) -> Vec<serde_json::Value> {
+fn extract_payloads_where(
+    payloads: &[serde_json::Value],
+    event_type_matches: impl Fn(&str) -> bool,
+) -> Vec<serde_json::Value> {
     payloads
         .iter()
         .filter(|p| {
             p.get("event-type")
                 .and_then(|v| v.as_str())
-                .is_some_and(|s| s.contains("error"))
+                .is_some_and(&event_type_matches)
         })
         .cloned()
         .collect()
+}
+
+fn extract_error_payloads(payloads: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    extract_payloads_where(payloads, |s| s.contains("error"))
+}
+
+fn extract_error_or_skip_payloads(payloads: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    extract_payloads_where(payloads, |s| s.contains("error") || s == "mcp-tool-skipped")
+}
+
+fn get_event_property(payload: &serde_json::Value, name: &str) -> Option<String> {
+    payload
+        .get("event-properties")
+        .and_then(|p| p.get(name))
+        .and_then(|v| v.as_str())
+        .map(String::from)
 }
 
 fn get_error_kind(payload: &serde_json::Value) -> String {
@@ -112,14 +132,6 @@ fn get_error_kind(payload: &serde_json::Value) -> String {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string()
-}
-
-fn get_error_detail(payload: &serde_json::Value) -> Option<String> {
-    payload
-        .get("event-properties")
-        .and_then(|p| p.get("detail"))
-        .and_then(|v| v.as_str())
-        .map(String::from)
 }
 
 // ---------------------------------------------------------------------------
@@ -270,7 +282,7 @@ pub fn test_file_logging_disabled_when_zero() {
     );
 }
 
-pub fn test_unsupported_file_type_detail_in_telemetry() {
+pub fn test_unsupported_file_type_tracked_as_skip() {
     let (command, env, repo_dir, _tmp) = setup();
     let config_dir = repo_dir.join(".config_unsupported");
     std::fs::create_dir_all(&config_dir).expect("create config dir");
@@ -287,24 +299,27 @@ pub fn test_unsupported_file_type_detail_in_telemetry() {
         Some(&unsupported_file),
     );
 
-    assert!(!result_text.is_empty(), "Tool should return error response");
-
-    let error_payloads = extract_error_payloads(&payloads);
     assert!(
-        !error_payloads.is_empty(),
-        "Should have at least one error tracking event"
+        result_text.contains("Unsupported file type"),
+        "Tool should still tell the agent the file is unsupported, got: {result_text}"
+    );
+    assert!(
+        extract_error_payloads(&payloads).is_empty(),
+        "Unsupported file types must not be tracked as mcp-error"
     );
 
-    let error_value = get_error_kind(&error_payloads[0]);
+    let skips = extract_payloads_where(&payloads, |s| s == "mcp-tool-skipped");
+    assert_eq!(skips.len(), 1, "Should have exactly one skip event");
     assert_eq!(
-        error_value, "unsupported_file_type",
-        "Error kind should be unsupported_file_type, got: '{error_value}'"
+        get_event_property(&skips[0], "reason").as_deref(),
+        Some("unsupported_file_type")
     );
-
-    let detail = get_error_detail(&error_payloads[0]);
     assert_eq!(
-        detail.as_deref(),
-        Some(".txt"),
-        "Detail should be '.txt', got: {detail:?}"
+        get_event_property(&skips[0], "tool").as_deref(),
+        Some("code-health-score")
+    );
+    assert_eq!(
+        get_event_property(&skips[0], "detail").as_deref(),
+        Some(".txt")
     );
 }

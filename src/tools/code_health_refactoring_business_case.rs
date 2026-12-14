@@ -38,14 +38,10 @@ pub(crate) async fn handle(
         CliCheck::SupportedFileType(fp),
         CliCheck::InsideGitRepo(fp),
     ]) {
-        server.track_contextual_err(
-            ContextualErrorEvent {
-                error_kind: e.kind,
-                tool: "code-health-refactoring-business-case",
-                detail: e.detail.as_deref(),
-                context: analytics_context.clone(),
-            },
+        server.track_validation_failure(
+            "code-health-refactoring-business-case",
             &e,
+            analytics_context.clone(),
         );
         return Ok(tool_error(&e.message));
     }

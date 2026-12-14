@@ -31,15 +31,7 @@ pub(crate) async fn handle(
         // git (it only warns on stderr), using the default Code Health rules.
         CliCheck::SupportedFileType(fp),
     ]) {
-        server.track_contextual_err(
-            ContextualErrorEvent {
-                error_kind: e.kind,
-                tool: "code-health-score",
-                detail: e.detail.as_deref(),
-                context: analytics_context.clone(),
-            },
-            &e,
-        );
+        server.track_validation_failure("code-health-score", &e, analytics_context.clone());
         return Ok(tool_error(&e.message));
     }
     let content_hash = event_properties::hash_file_content(fp);

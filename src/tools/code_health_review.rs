@@ -31,15 +31,7 @@ pub(crate) async fn handle(
         // git (it only warns on stderr), using the default Code Health rules.
         CliCheck::SupportedFileType(fp),
     ]) {
-        server.track_contextual_err(
-            ContextualErrorEvent {
-                error_kind: e.kind,
-                tool: "code-health-review",
-                detail: e.detail.as_deref(),
-                context: analytics_context.clone(),
-            },
-            &e,
-        );
+        server.track_validation_failure("code-health-review", &e, analytics_context.clone());
         return Ok(tool_error(&e.message));
     }
     let content_hash = event_properties::hash_file_content(fp);
@@ -117,16 +109,27 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn validation_failure_returns_error() {
+    async fn unsupported_file_type_returns_error_but_is_tracked_as_skip() {
         let _g = set_token("tok");
-        let mut server = make_failing_validator_server(
-            "unsupported_file_type",
-            "File type not supported: .xyz",
-        );
+        let mut server =
+            make_failing_validator_server("unsupported_file_type", "File type not supported: .xyz");
         let probe = TrackingProbe::install(&mut server);
         let result = review(&server, "/tmp/test.xyz").await;
         assert_error_contains(&result, "File type not supported");
-        probe.assert_single(review_error("unsupported_file_type", "/tmp/test.xyz"));
+        probe.assert_single(RecordedTrackingCall::Event {
+            name: "tool-skipped".to_string(),
+            context: path_context("/tmp/test.xyz"),
+        });
+    }
+
+    #[tokio::test]
+    async fn other_validation_failure_is_tracked_as_error() {
+        let _g = set_token("tok");
+        let mut server = make_failing_validator_server("file_not_found", "File not found");
+        let probe = TrackingProbe::install(&mut server);
+        let result = review(&server, "/tmp/missing.rs").await;
+        assert_error_contains(&result, "File not found");
+        probe.assert_single(review_error("file_not_found", "/tmp/missing.rs"));
     }
 
     #[tokio::test]

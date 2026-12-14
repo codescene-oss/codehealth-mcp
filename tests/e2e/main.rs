@@ -396,7 +396,7 @@ e2e_tests!(error_logging {
     test_error_telemetry_invalid_token,
     test_error_logged_to_file,
     test_file_logging_disabled_when_zero,
-    test_unsupported_file_type_detail_in_telemetry,
+    test_unsupported_file_type_tracked_as_skip,
 });
 
 // --- File Logging Startup ---
