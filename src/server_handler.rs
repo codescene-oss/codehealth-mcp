@@ -1,8 +1,9 @@
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResult, GetPromptRequestParams, GetPromptResult, Implementation,
-    ListPromptsResult, ListResourceTemplatesResult, ListResourcesResult, PaginatedRequestParams,
-    ReadResourceRequestParams, ReadResourceResult, ServerCapabilities, ServerInfo,
+    CallToolRequestParams, CallToolResult, ContentBlock as Content, GetPromptRequestParams,
+    GetPromptResult, Implementation, ListPromptsResult, ListResourceTemplatesResult,
+    ListResourcesResult, PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResult,
+    ServerCapabilities, ServerInfo,
 };
 use rmcp::service::RequestContext;
 use rmcp::{tool_handler, ErrorData, RoleServer, ServerHandler};
@@ -37,6 +38,7 @@ impl ServerHandler for CodeSceneServer {
             let tool_context = ToolCallContext::new(self, request, context);
             let mut result = self.tool_router.call(tool_context).await?;
             setup_hint::add_and_track(self, &mut result, &tool_name, action_path);
+            add_version_warning_to_error(self, &mut result).await;
             Ok(result)
         })
         .await
@@ -103,6 +105,25 @@ impl ServerHandler for CodeSceneServer {
     }
 }
 
+/// Successful results already carry the update notice (each tool calls
+/// `maybe_version_warning`). Add it to error results too, so users on an old
+/// version whose calls keep failing still learn that an update exists.
+async fn add_version_warning_to_error(server: &CodeSceneServer, result: &mut CallToolResult) {
+    if result.is_error != Some(true) {
+        return;
+    }
+    server.version_checker.check_in_background();
+    let Some(text) = result
+        .content
+        .first()
+        .and_then(|content| content.as_text())
+        .map(|content| content.text.clone())
+    else {
+        return;
+    };
+    result.content[0] = Content::text(server.maybe_version_warning(&text).await);
+}
+
 fn protocol_version_2025_11_25() -> rmcp::model::ProtocolVersion {
     serde_json::from_str("\"2025-11-25\"").expect("valid MCP protocol version literal")
 }
@@ -110,6 +131,40 @@ fn protocol_version_2025_11_25() -> rmcp::model::ProtocolVersion {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::{make_server_with_version, result_text};
+
+    async fn with_error_warning(is_outdated: bool, mut result: CallToolResult) -> CallToolResult {
+        let server = make_server_with_version("1.2.2", "1.5.25", is_outdated).await;
+        add_version_warning_to_error(&server, &mut result).await;
+        result
+    }
+
+    #[tokio::test]
+    async fn error_result_gets_version_warning_when_outdated() {
+        let result =
+            with_error_warning(true, CallToolResult::error(vec![Content::text("boom")])).await;
+        let text = result_text(&result);
+        assert!(
+            text.contains("VERSION UPDATE AVAILABLE: 1.2.2 → 1.5.25"),
+            "{text}"
+        );
+        assert!(text.ends_with("boom"), "{text}");
+        assert_eq!(result.is_error, Some(true));
+    }
+
+    #[tokio::test]
+    async fn error_result_unchanged_when_up_to_date() {
+        let result =
+            with_error_warning(false, CallToolResult::error(vec![Content::text("boom")])).await;
+        assert_eq!(result_text(&result), "boom");
+    }
+
+    #[tokio::test]
+    async fn success_result_not_warned_twice() {
+        let result =
+            with_error_warning(true, CallToolResult::success(vec![Content::text("ok")])).await;
+        assert_eq!(result_text(&result), "ok");
+    }
 
     #[test]
     fn protocol_version_is_2025_11_25() {
