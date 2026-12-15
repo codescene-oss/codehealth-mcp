@@ -1,0 +1,17 @@
+{
+  "name": "codescene",
+  "owner": {
+    "name": "CodeScene",
+    "email": "support@codescene.com"
+  },
+  "metadata": {
+    "description": "CodeScene Code Health analysis tools and skills for Cursor and Grok Build."
+  },
+  "plugins": [
+    {
+      "name": "codescene",
+      "source": "claude-code-plugin",
+      "category": "code-quality"
+    }
+  ]
+}

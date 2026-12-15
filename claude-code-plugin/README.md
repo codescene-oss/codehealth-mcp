@@ -18,6 +18,16 @@ If this plugin is listed in a marketplace, install it with:
 claude --plugin-dir ./claude-code-plugin
 ```
 
+### Cursor / Grok Build
+
+This directory is also a Cursor/Grok Build plugin (manifest in `.cursor-plugin/plugin.json`). Install it from the marketplace, or test it locally:
+
+1. Copy or symlink this directory to `~/.cursor/plugins/local/codescene`.
+2. Run **Developer: Reload Window**.
+3. Open **Customize** and verify the skills and the `codescene` MCP server are listed.
+
+The `grok` terminal UI reads Claude Code plugins directly: place this directory in `~/.grok/plugins/codescene` (or `.grok/plugins/codescene` in a project), or run `grok --plugin-dir ./claude-code-plugin`.
+
 ## Authentication
 
 **Recommended (interactive):** Sign in with OAuth — no token paste required:
