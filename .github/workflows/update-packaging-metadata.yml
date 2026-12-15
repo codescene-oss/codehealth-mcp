@@ -105,6 +105,7 @@ jobs:
           for path in [
             Path("manifest.json"),
             Path("claude-code-plugin/.claude-plugin/plugin.json"),
+            Path("claude-code-plugin/.cursor-plugin/plugin.json"),
             Path("kiro-power/plugin.json"),
           ]:
             if path.exists():
@@ -170,6 +171,7 @@ jobs:
 
           git add Formula/cs-mcp.rb manifest.json \
             claude-code-plugin/.claude-plugin/plugin.json \
+            claude-code-plugin/.cursor-plugin/plugin.json \
             claude-code-plugin/skills claude-code-plugin/README.md \
             kiro-power/plugin.json kiro-power/skills
           git commit -m "chore: update packaging metadata to ${VERSION}"
