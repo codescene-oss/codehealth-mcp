@@ -25,6 +25,18 @@ use std::process::Command;
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(120);
 
+const OVERRIDDEN_ENV_KEYS: &[&str] = &[
+    "CS_ACCESS_TOKEN",
+    "CS_CLI_PATH",
+    "CS_CONFIG_DIR",
+    "CODESCENE_HOME",
+    "CS_ONPREM_URL",
+    "BROWSER",
+    "HOME",
+    "APPDATA",
+    "PATH",
+];
+
 /// Platform-specific `PATH` entry separator.
 #[cfg(windows)]
 const PATH_SEPARATOR: &str = ";";
@@ -234,17 +246,7 @@ fn oauth_flow_setup(oauth_enabled: bool) -> OAuthFlowEnv {
 
     let env: Vec<(String, String)> = env_map
         .into_iter()
-        .filter(|(k, _)| {
-            k != "CS_ACCESS_TOKEN"
-                && k != "CS_CLI_PATH"
-                && k != "CS_CONFIG_DIR"
-                && k != "CODESCENE_HOME"
-                && k != "CS_ONPREM_URL"
-                && k != "BROWSER"
-                && k != "HOME"
-                && k != "APPDATA"
-                && k != "PATH"
-        })
+        .filter(|(key, _)| !OVERRIDDEN_ENV_KEYS.contains(&key.as_str()))
         .chain(
             [
                 ("CS_CONFIG_DIR", config_dir.to_string_lossy().into_owned()),

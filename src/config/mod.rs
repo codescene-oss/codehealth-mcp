@@ -168,15 +168,17 @@ pub struct ConfigData {
     pub values: HashMap<String, String>,
 }
 
+#[cfg(test)]
+pub fn config_dir() -> PathBuf {
+    test_env::config_dir()
+}
+
+#[cfg(not(test))]
 pub fn config_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("CS_CONFIG_DIR") {
         return PathBuf::from(dir);
     }
 
-    #[cfg(test)]
-    return test_env::fallback_config_dir();
-
-    #[cfg(not(test))]
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("codehealth-mcp")

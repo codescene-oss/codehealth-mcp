@@ -56,17 +56,21 @@ impl TestEnvGuard<'_> {
     }
 }
 
-pub(crate) fn fallback_config_dir() -> PathBuf {
-    ACTIVE_FALLBACK
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-        .unwrap_or_else(|| {
-            PROCESS_SANDBOX
-                .get_or_init(Sandbox::new)
-                .path()
-                .join("fallback-config")
-        })
+pub(crate) fn config_dir() -> PathBuf {
+    let active = ACTIVE_FALLBACK.lock().unwrap_or_else(|e| e.into_inner());
+    // Explicit overrides are trusted only inside a registered test sandbox.
+    // A late future or unguarded test must never follow restored user paths.
+    if active.is_some() {
+        if let Ok(directory) = std::env::var("CS_CONFIG_DIR") {
+            return PathBuf::from(directory);
+        }
+    }
+    active.clone().unwrap_or_else(|| {
+        PROCESS_SANDBOX
+            .get_or_init(Sandbox::new)
+            .path()
+            .join("fallback-config")
+    })
 }
 
 /// Restores an override on normal return and panic, including an absent value.
@@ -112,11 +116,11 @@ fn restore_var(key: &str, value: Option<&OsStr>) {
 
 impl Drop for TestEnvGuard<'_> {
     fn drop(&mut self) {
+        *ACTIVE_FALLBACK.lock().unwrap_or_else(|e| e.into_inner()) = None;
         clear_managed_env();
         for (key, value) in &self.previous {
             restore_var(&key.to_string_lossy(), Some(value));
         }
-        *ACTIVE_FALLBACK.lock().unwrap_or_else(|e| e.into_inner()) = None;
         if let Some(store) = super::CLIENT_ENV_VARS.get() {
             store.lock().unwrap_or_else(|e| e.into_inner()).clear();
         }

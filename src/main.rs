@@ -37,7 +37,7 @@ mod startup;
 #[cfg(test)]
 mod test_utils;
 #[cfg(test)]
-#[path = "../test_support/environment.rs"]
+#[path = "test_support/environment.rs"]
 mod test_environment;
 mod tool_filters;
 mod tools;

@@ -68,6 +68,7 @@ fn spawn_isolation_child(sandbox: &Sandbox, report: &Path) -> Child {
         .args([
             "--exact",
             CHILD_TEST,
+            "config::test_env::tests::sandbox_child_ignores_unguarded_config_override",
             "config::test_env::tests::sandbox_child_replaces_explicit_cli_home",
             "config::tests::config_dir_uses_env_override",
             "tools::switch_account::tests::switches_by_unique_name_and_slug",
@@ -79,6 +80,9 @@ fn spawn_isolation_child(sandbox: &Sandbox, report: &Path) -> Child {
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("CS_OAUTH_TOKEN", "external-fake-token")
         .env("MCP_TEST_SANDBOX_REPORT", report)
+        // Instrumented child test binaries must write their own %p profile;
+        // otherwise the exercised subprocess fixtures appear uncovered in CI.
+        .envs(std::env::var_os("LLVM_PROFILE_FILE").map(|path| ("LLVM_PROFILE_FILE", path)))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -209,4 +213,24 @@ fn sandbox_child_replaces_explicit_cli_home() {
         );
     }
     assert_eq!(std::env::var_os("CODESCENE_HOME"), Some(inherited));
+}
+
+#[test]
+#[ignore = "subprocess fixture: invoked with a fake inherited config only"]
+fn sandbox_child_ignores_unguarded_config_override() {
+    std::env::var_os("MCP_TEST_SANDBOX_REPORT").expect("requires the isolated subprocess fixture");
+    let inherited = std::env::var_os("CS_CONFIG_DIR").expect("fixture config override");
+    {
+        let _guard = config::lock_test_env();
+        assert_ne!(config::config_dir().as_os_str(), inherited.as_os_str());
+    }
+    assert_eq!(std::env::var_os("CS_CONFIG_DIR"), Some(inherited.clone()));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    runtime
+        .block_on(config::write_env("account_id", "11"))
+        .unwrap();
+    assert_eq!(config::load().unwrap().values["account_id"], "11");
+    assert_ne!(config::config_dir().as_os_str(), inherited.as_os_str());
 }
