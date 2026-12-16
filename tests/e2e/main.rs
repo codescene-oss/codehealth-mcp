@@ -19,6 +19,8 @@ mod mcp_client;
 mod response_parsers;
 mod server_backends;
 mod tests;
+#[path = "../../src/test_support/environment.rs"]
+mod test_environment;
 
 use file_utils::{create_git_repo, create_temp_dir};
 use fixtures::get_sample_files;

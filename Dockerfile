@@ -19,7 +19,7 @@ FROM debian:bookworm-slim
 
 # git   – needed by several MCP tools that inspect repositories
 # openssh-client – evaluates SSH host aliases for repository matching
-# curl  – used to fetch the CodeScene CLI installer
+# curl  – used to fetch the pinned CodeScene CLI archive
 # ca-certificates – TLS for outbound HTTPS calls
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git openssh-client curl unzip \
@@ -36,16 +36,28 @@ ARG MCP_UID=1000
 ARG MCP_GID=1000
 RUN groupadd -g "${MCP_GID}" mcp && useradd -u "${MCP_UID}" -g mcp -m mcp
 
-# Install the CodeScene CLI (cs-tool) with integrity verification
-# as root (needs write access to /usr/local or default install dir),
-# then make it accessible to the non-root user.
-ARG CS_CLI_INSTALLER_SHA256="b7bcc7c38139617d742304b524c0592972a0aa26601ef4b25f4946f3b5b00271"
+# Install the same immutable CLI release as build.rs, verified against the
+# committed archive manifest. A mutable installer/latest URL can change between
+# releases even when this repository's CLI pin has not changed.
+# Keep this pin in sync with CLI_VERSION in build.rs and cli-checksums.sha256.
+ARG CS_CLI_VERSION="548f14bb00c0da661cc870de3a234d5343f1ff1b"
+COPY cli-checksums.sha256 /tmp/cs-cli-checksums.sha256
 RUN set -eu; \
-    curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/install-cs-tool.sh \
-         https://downloads.codescene.io/enterprise/cli/install-cs-tool.sh && \
-    echo "${CS_CLI_INSTALLER_SHA256}  /tmp/install-cs-tool.sh" | sha256sum -c - && \
-    HOME=/home/mcp bash /tmp/install-cs-tool.sh -y && \
-    rm /tmp/install-cs-tool.sh && \
+    case "$(dpkg --print-architecture)" in \
+        amd64) cli_arch=amd64 ;; \
+        arm64) cli_arch=aarch64 ;; \
+        *) echo "Unsupported CLI architecture" >&2; exit 1 ;; \
+    esac; \
+    archive="cs-linux-${cli_arch}-${CS_CLI_VERSION}.zip"; \
+    checksum="$(awk -v file="$archive" '$2 == file { print $1 }' /tmp/cs-cli-checksums.sha256)"; \
+    test -n "$checksum"; \
+    curl --proto '=https' --tlsv1.2 -fsSL -o "/tmp/$archive" \
+         "https://downloads.codescene.io/enterprise/cli/$archive" && \
+    printf '%s  %s\n' "$checksum" "/tmp/$archive" | sha256sum --strict -c - && \
+    mkdir -p /home/mcp/.local/bin && \
+    unzip -p "/tmp/$archive" cs > /home/mcp/.local/bin/cs && \
+    chmod 0755 /home/mcp/.local/bin/cs && \
+    rm "/tmp/$archive" /tmp/cs-cli-checksums.sha256 && \
     chown -R mcp:mcp /home/mcp/.local
 
 # Pre-create the config directory with correct ownership so that

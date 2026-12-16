@@ -169,7 +169,7 @@ async fn fetch_cli_version_propagates_cli_error() {
 async fn ensure_oauth_client_configured_sets_default_when_unset() {
     let _lock = config::lock_test_env();
     let dir = tempfile::tempdir().unwrap();
-    std::env::set_var("CS_CONFIG_DIR", dir.path().as_os_str());
+    let _override = config::EnvOverride::set("CS_CONFIG_DIR", dir.path());
     std::env::remove_var("CS_OAUTH_CLIENT");
 
     crate::ensure_oauth_client_configured().await;
@@ -180,7 +180,6 @@ async fn ensure_oauth_client_configured_sets_default_when_unset() {
     );
 
     std::env::remove_var("CS_OAUTH_CLIENT");
-    std::env::remove_var("CS_CONFIG_DIR");
 }
 
 #[tokio::test]
@@ -205,7 +204,7 @@ async fn ensure_oauth_client_configured_tolerates_persistence_failure() {
     } else {
         "/dev/null/impossible"
     };
-    std::env::set_var("CS_CONFIG_DIR", impossible);
+    let _override = config::EnvOverride::set("CS_CONFIG_DIR", impossible);
     std::env::remove_var("CS_OAUTH_CLIENT");
 
     crate::ensure_oauth_client_configured().await;
@@ -215,12 +214,12 @@ async fn ensure_oauth_client_configured_tolerates_persistence_failure() {
         Some("mcp")
     );
     std::env::remove_var("CS_OAUTH_CLIENT");
-    std::env::remove_var("CS_CONFIG_DIR");
 }
 
 /// Owns CLI-flow test state and cleans it before releasing the shared test lock.
 struct LogoutFlowEnv {
-    _lock: std::sync::MutexGuard<'static, ()>,
+    _config_override: config::EnvOverride,
+    _lock: config::TestEnvGuard<'static>,
     _dir: tempfile::TempDir,
 }
 
@@ -228,7 +227,7 @@ impl LogoutFlowEnv {
     fn new() -> Self {
         let lock = config::lock_test_env();
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("CS_CONFIG_DIR", dir.path().as_os_str());
+        let config_override = config::EnvOverride::set("CS_CONFIG_DIR", dir.path());
         std::env::set_var("CS_OAUTH_CLIENT", "mcp");
         std::env::remove_var("CS_ACCESS_TOKEN");
         std::env::remove_var("CS_OAUTH_TOKEN");
@@ -237,6 +236,7 @@ impl LogoutFlowEnv {
         std::env::remove_var("CS_OAUTH_ACCOUNT_ID");
         std::env::remove_var("CS_ACCOUNT_ID");
         Self {
+            _config_override: config_override,
             _lock: lock,
             _dir: dir,
         }
@@ -253,7 +253,6 @@ impl LogoutFlowEnv {
 impl Drop for LogoutFlowEnv {
     fn drop(&mut self) {
         std::env::remove_var("CS_OAUTH_CLIENT");
-        std::env::remove_var("CS_CONFIG_DIR");
         std::env::remove_var("CS_OAUTH_TOKEN");
         std::env::remove_var("CS_OAUTH_EXPIRES_AT");
         std::env::remove_var("CS_OAUTH_REFRESH_EXPIRES_AT");

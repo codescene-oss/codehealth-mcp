@@ -1,6 +1,6 @@
 ---
 name: update-cli-version
-description: Update the embedded CodeScene CLI to a new version, including downloading new binaries, computing SHA-256 checksums, and updating all pinned hashes in cli-checksums.sha256 and Dockerfile.
+description: Update the embedded and Docker CodeScene CLI together, including release commit pins and the trusted archive checksums in cli-checksums.sha256.
 metadata:
   audience: contributors
   language: rust
@@ -16,7 +16,7 @@ Use this skill when upgrading the CodeScene CLI (`cs`) that is embedded in the M
 |---|---|---|
 | `build.rs` | `CLI_VERSION` constant (commit hash) | Pins the exact CLI version downloaded at build time |
 | `cli-checksums.sha256` | SHA-256 hashes for all 5 platform zip files | `build.rs` verifies the downloaded zip against these hashes at compile time |
-| `Dockerfile` | `CS_CLI_INSTALLER_SHA256` ARG value | The Docker build verifies the installer script hash before executing it |
+| `Dockerfile` | `CS_CLI_VERSION` ARG value (same commit hash as `build.rs`) | The Docker build verifies the immutable CLI archive against the committed manifest |
 | `cli-checksums.sha256` line 1 | Version comment | Keeps the file self-documenting |
 
 The download URL in `build.rs` uses the commit hash from `CLI_VERSION` to pin an exact CLI release:
@@ -77,21 +77,17 @@ Replace the entire file contents with the new hashes and version comment. The fo
 <hash>  cs-windows-amd64-<COMMIT_HASH>.zip
 ```
 
-### 5. Update the Dockerfile installer checksum
+### 5. Update the Dockerfile release pin
 
-Compute the SHA-256 of the installer script:
-
-```bash
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://downloads.codescene.io/enterprise/cli/install-cs-tool.sh \
-  | shasum -a 256 | cut -d' ' -f1
-```
-
-Then update the `CS_CLI_INSTALLER_SHA256` ARG in `Dockerfile`:
+Use the same reviewed release commit hash as `CLI_VERSION` in `build.rs`:
 
 ```dockerfile
-ARG CS_CLI_INSTALLER_SHA256="<new_hash>"
+ARG CS_CLI_VERSION="<commit_hash_from_step_1>"
 ```
+
+Docker selects the matching Linux amd64/aarch64 archive and verifies it against
+`cli-checksums.sha256`. Missing entries fail closed. No mutable installer or
+`latest` archive is executed during the image build.
 
 ### 6. Clean build and verify
 
@@ -110,6 +106,11 @@ The build will:
 
 ### 7. Run tests
 
+Use an empty/allowlisted outer environment with HOME, USERPROFILE, CODESCENE_HOME,
+XDG_CONFIG_HOME, XDG_CACHE_HOME, XDG_DATA_HOME, CS_CONFIG_DIR, APPDATA,
+LOCALAPPDATA, TMPDIR, TMP and TEMP under disposable storage. Preserve Cargo/Rustup
+caches explicitly; never run against real user credentials/config.
+
 ```bash
 cargo test
 ```
@@ -125,7 +126,9 @@ The downloaded zip doesn't match `cli-checksums.sha256`. Either the checksums fi
 The `CLI_VERSION` in `build.rs` doesn't match the commit hash used in `cli-checksums.sha256` filenames. Ensure they are identical.
 
 **Dockerfile build fails with "sha256sum: WARNING: 1 computed checksum did NOT match":**
-The installer script changed. Re-run step 5 to get the new hash.
+Stop and compare the selected release, immutable archive URL, trusted manifest
+and actual bytes. Do not disable verification or replace an expected digest
+solely with a hash of unexpected downloaded content.
 
 ## Checklist
 
@@ -134,7 +137,7 @@ Before considering the upgrade complete:
 - [ ] `CLI_VERSION` in `build.rs` updated to new commit hash
 - [ ] All 5 platform hashes updated in `cli-checksums.sha256` with commit hash filenames
 - [ ] Version comment in `cli-checksums.sha256` updated to new CLI version and commit hash
-- [ ] `CS_CLI_INSTALLER_SHA256` in `Dockerfile` updated (if changed)
+- [ ] `CS_CLI_VERSION` in `Dockerfile` matches `CLI_VERSION` in `build.rs`
 - [ ] `cargo clean && cargo build` succeeds (verifies checksum logic end-to-end)
 - [ ] `cargo test` passes
 - [ ] New CLI version confirmed with `cargo run -- --cli-version`

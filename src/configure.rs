@@ -417,9 +417,8 @@ mod tests {
     {
         let _lock = config::lock_test_env();
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("CS_CONFIG_DIR", dir.path().as_os_str());
+        let _override = config::EnvOverride::set("CS_CONFIG_DIR", dir.path());
         f().await;
-        std::env::remove_var("CS_CONFIG_DIR");
     }
 
     #[tokio::test]
@@ -537,10 +536,8 @@ mod tests {
         Fut: std::future::Future<Output = R>,
     {
         let _lock = config::lock_test_env();
-        std::env::set_var("CS_CONFIG_DIR", IMPOSSIBLE_CONFIG_DIR);
-        let result = f().await;
-        std::env::remove_var("CS_CONFIG_DIR");
-        result
+        let _override = config::EnvOverride::set("CS_CONFIG_DIR", IMPOSSIBLE_CONFIG_DIR);
+        f().await
     }
 
     // ---- restart_warning for enabled_tools ----

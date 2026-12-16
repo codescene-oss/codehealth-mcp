@@ -99,8 +99,8 @@ pub(crate) fn make_server(is_standalone: bool) -> CodeSceneServer {
         "test-instance",
         is_standalone,
         TestMocks {
-            cli: Arc::new(cli::ProductionCliRunner),
-            http: Arc::new(http::ReqwestClient),
+            cli: Arc::new(MockCliRunner::with_responses(vec![])),
+            http: Arc::new(MockHttpClient::new(vec![])),
             validator: Arc::new(MockValidator::passing()),
         },
     ))
@@ -136,14 +136,14 @@ pub(crate) async fn make_server_with_version(
         is_standalone: false,
         version_checker: vc,
         auth_manager: AuthManager::new(),
-        cli_runner: Arc::new(cli::ProductionCliRunner),
-        http_client: Arc::new(http::ReqwestClient),
+        cli_runner: Arc::new(MockCliRunner::with_responses(vec![])),
+        http_client: Arc::new(MockHttpClient::new(vec![])),
         validator: Arc::new(MockValidator::passing()),
     })
 }
 
 pub(crate) struct TokenGuard<'a> {
-    _lock: std::sync::MutexGuard<'a, ()>,
+    _lock: crate::config::TestEnvGuard<'a>,
 }
 
 impl Drop for TokenGuard<'_> {
