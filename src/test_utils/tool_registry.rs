@@ -237,8 +237,8 @@ fn make_server_with_enabled_tools(is_standalone: bool, enabled_tools: &str) -> C
         is_standalone,
         version_checker: VersionChecker::new("dev"),
         auth_manager: AuthManager::new(),
-        cli_runner: Arc::new(cli::ProductionCliRunner),
-        http_client: Arc::new(http::ReqwestClient),
+        cli_runner: Arc::new(MockCliRunner::with_responses(vec![])),
+        http_client: Arc::new(MockHttpClient::new(vec![])),
         validator: Arc::new(MockValidator::passing()),
     })
 }

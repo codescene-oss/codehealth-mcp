@@ -514,9 +514,7 @@ mod tests {
         Fut: std::future::Future<Output = ()>,
     {
         let _lock = with_env_lock();
-        clean_oauth_env();
         f().await;
-        clean_oauth_env();
     }
 
     fn empty_cli() -> MockCliRunner {
@@ -564,7 +562,6 @@ mod tests {
     #[tokio::test]
     async fn cached_auth_short_circuits_without_cli() {
         with_clean_env(|| async {
-            std::env::remove_var("CS_CONFIG_DIR");
             assert_resolve_credential(
                 || std::env::set_var("CS_ACCESS_TOKEN", "pat-token"),
                 empty_cli(),
@@ -878,7 +875,7 @@ mod tests {
             } else {
                 "/dev/null/impossible"
             };
-            std::env::set_var("CS_CONFIG_DIR", impossible);
+            let _override = crate::config::EnvOverride::set("CS_CONFIG_DIR", impossible);
             let manager = AuthManager::new();
             let cli =
                 MockCliRunner::with_ok(&signed_in_json("resilient-tok", now_epoch_secs() + 3600));
@@ -889,7 +886,6 @@ mod tests {
                 result.map(|c| c.access_token().to_string()),
                 Some("resilient-tok".to_string())
             );
-            std::env::remove_var("CS_CONFIG_DIR");
         })
         .await;
     }
@@ -902,13 +898,12 @@ mod tests {
             } else {
                 "/dev/null/impossible"
             };
-            std::env::set_var("CS_CONFIG_DIR", impossible);
+            let _override = crate::config::EnvOverride::set("CS_CONFIG_DIR", impossible);
             let manager = AuthManager::new();
             let cli = MockCliRunner::with_ok(
                 r#"{"status":"signed_out","access-token":null,"api-url":null}"#,
             );
             assert!(!manager.login(&cli).await.unwrap().is_signed_in());
-            std::env::remove_var("CS_CONFIG_DIR");
         })
         .await;
     }

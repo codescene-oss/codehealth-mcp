@@ -36,6 +36,9 @@ mod ssh_config;
 mod startup;
 #[cfg(test)]
 mod test_utils;
+#[cfg(test)]
+#[path = "../test_support/environment.rs"]
+mod test_environment;
 mod tool_filters;
 mod tools;
 mod tracking;
@@ -206,7 +209,7 @@ impl CodeSceneServer {
             repository_projects_cache: Arc::new(RepositoryProjectsCache::default()),
             tracking_tasks: tokio_util::task::TaskTracker::new(),
             #[cfg(test)]
-            tracking_probe: None,
+            tracking_probe: Some(TrackingProbe::default()),
         }
     }
 

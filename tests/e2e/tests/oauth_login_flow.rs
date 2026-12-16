@@ -214,8 +214,8 @@ fn oauth_flow_setup(oauth_enabled: bool) -> OAuthFlowEnv {
         .prefix("cs_mcp_oauth_cli_home_")
         .tempdir()
         .expect("create isolated CLI home");
-    // Windows CLI stores OAuth creds under %APPDATA%\Codescene\credentials.
-    // Unix CLI uses $HOME/.codescene (or similar under the user home).
+    // Keep an explicit CLI profile across client restarts. CODESCENE_HOME takes
+    // precedence over APPDATA and the JVM's user.home fallback.
     let app_data = cli_home.path().join("AppData").join("Roaming");
     std::fs::create_dir_all(&app_data).expect("create isolated APPDATA");
     std::fs::create_dir_all(cli_home.path().join(".codescene")).expect("create .codescene");
@@ -238,6 +238,7 @@ fn oauth_flow_setup(oauth_enabled: bool) -> OAuthFlowEnv {
             k != "CS_ACCESS_TOKEN"
                 && k != "CS_CLI_PATH"
                 && k != "CS_CONFIG_DIR"
+                && k != "CODESCENE_HOME"
                 && k != "CS_ONPREM_URL"
                 && k != "BROWSER"
                 && k != "HOME"
@@ -247,6 +248,10 @@ fn oauth_flow_setup(oauth_enabled: bool) -> OAuthFlowEnv {
         .chain(
             [
                 ("CS_CONFIG_DIR", config_dir.to_string_lossy().into_owned()),
+                (
+                    "CODESCENE_HOME",
+                    cli_home.path().join(".codescene").to_string_lossy().into_owned(),
+                ),
                 ("CS_ONPREM_URL", server.url()),
                 ("CS_DISABLE_VERSION_CHECK", "1".to_string()),
                 ("CS_DISABLE_TRACKING", "1".to_string()),
