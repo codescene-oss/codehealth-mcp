@@ -31,6 +31,9 @@ pub(crate) async fn handle(
     server: &CodeSceneServer,
     params: CodeHealthTasksParam,
 ) -> Result<CallToolResult, ErrorData> {
+    if !server.objectives_enabled && !server.is_standalone {
+        return Ok(crate::objectives_feature::unavailable());
+    }
     let analytics_context = AnalyticsContext::Path(params.git_repository_path.clone().into());
     if let Some(r) = server
         .require_token_with_context(TOOL, analytics_context.clone())
@@ -106,6 +109,14 @@ mod tests {
         }
     }
 
+    async fn assert_tasks_error(server: crate::CodeSceneServer, message: &str) {
+        let result = server
+            .list_code_health_tasks(Parameters(params(None, None)))
+            .await
+            .unwrap();
+        assert_error_contains(&result, message);
+    }
+
     const SNAPSHOT: &str = r#"{"repo-root":"/tmp/repo","state":"ok","project":{"id":"11","name":"acme"},
         "objectives":[{"kind":"goal","id":2,"metric-id":"average-code-health",
         "threshold":{"operator":"greater-than-or-equal","mode":"absolute","value":8.0},
@@ -115,6 +126,7 @@ mod tests {
     #[tokio::test]
     async fn rejects_missing_token() {
         let _g = clear_token();
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
         let result = make_server(false)
             .list_code_health_tasks(Parameters(params(None, None)))
             .await
@@ -135,17 +147,15 @@ mod tests {
     #[tokio::test]
     async fn validation_failure_returns_error() {
         let _g = set_token("tok");
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
         let server = make_failing_validator_server("not_a_git_repo", "Not inside a git repository");
-        let result = server
-            .list_code_health_tasks(Parameters(params(None, None)))
-            .await
-            .unwrap();
-        assert_error_contains(&result, "Not inside a git repository");
+        assert_tasks_error(server, "Not inside a git repository").await;
     }
 
     #[tokio::test]
     async fn presents_the_tasks_of_the_snapshot() {
         let _g = set_token("tok");
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
         let cli = MockCliRunner::with_ok(SNAPSHOT);
         let calls = cli.calls();
         let server = make_cli_mock_server(cli);
@@ -173,25 +183,19 @@ mod tests {
     #[tokio::test]
     async fn a_cli_without_the_command_says_so() {
         let _g = set_token("tok");
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
         let server = make_cli_mock_server(MockCliRunner::with_err(
             1,
             "Invalid arguments: [\"objectives\"]",
         ));
-        let result = server
-            .list_code_health_tasks(Parameters(params(None, None)))
-            .await
-            .unwrap();
-        assert_error_contains(&result, "may not support `cs objectives`");
+        assert_tasks_error(server, "may not support `cs objectives`").await;
     }
 
     #[tokio::test]
     async fn output_that_is_not_json_is_an_error() {
         let _g = set_token("tok");
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
         let server = make_cli_mock_server(MockCliRunner::with_ok("not json"));
-        let result = server
-            .list_code_health_tasks(Parameters(params(None, None)))
-            .await
-            .unwrap();
-        assert_error_contains(&result, "Unexpected CS CLI output");
+        assert_tasks_error(server, "Unexpected CS CLI output").await;
     }
 }

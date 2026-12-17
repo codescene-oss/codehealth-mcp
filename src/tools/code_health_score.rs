@@ -28,18 +28,11 @@ pub(crate) async fn handle(
     let fp = Path::new(&file_path);
     if let Err(e) = server.validator.run_checks(&[
         CliCheck::FileExists(fp),
+        // No InsideGitRepo check: the CLI reviews a single file outside
+        // git (it only warns on stderr), using the default Code Health rules.
         CliCheck::SupportedFileType(fp),
-        CliCheck::InsideGitRepo(fp),
     ]) {
-        server.track_contextual_err(
-            ContextualErrorEvent {
-                error_kind: e.kind,
-                tool: "code-health-score",
-                detail: e.detail.as_deref(),
-                context: analytics_context.clone(),
-            },
-            &e,
-        );
+        server.track_validation_failure("code-health-score", &e, analytics_context.clone());
         return Ok(tool_error(&e.message));
     }
     let content_hash = event_properties::hash_file_content(fp);
@@ -53,7 +46,14 @@ pub(crate) async fn handle(
                 score,
             );
             server.track_with_context("code-health-score", props, analytics_context);
-            let msg = score_json(score, objectives::tasks_for_file(server, fp).await);
+            let msg = if server.objectives_enabled {
+                score_json(score, objectives::tasks_for_file(server, fp).await)
+            } else {
+                score.map_or_else(
+                    || "Could not determine Code Health score.".to_string(),
+                    |score| format!("Code Health score: {score}"),
+                )
+            };
             let text = server.maybe_version_warning(&msg).await;
             Ok(CallToolResult::success(vec![Content::text(text)]))
         }
@@ -91,8 +91,9 @@ mod tests {
     use rmcp::model::CallToolResult;
 
     use crate::tests::{
-        assert_error_contains, assert_token_error, clear_token, make_cli_mock_server,
-        make_failing_validator_server, make_server, set_token, MockCliRunner,
+        assert_error_contains, assert_success_contains, assert_token_error, clear_token,
+        make_check_recording_server, make_cli_mock_server, make_failing_validator_server,
+        make_server, set_token, MockCliRunner,
     };
     use crate::tools::FilePathParam;
 
@@ -132,6 +133,7 @@ mod tests {
     #[tokio::test]
     async fn success_returns_score() {
         let _g = set_token("tok");
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
         let server = make_cli_mock_server(MockCliRunner::with_ok(r#"[{"score":8.5,"review":[]}]"#));
         let result = score_file(&server, "/tmp/test.rs").await;
         assert_eq!(json_of(&result), serde_json::json!({"score": 8.5}));
@@ -140,6 +142,7 @@ mod tests {
     #[tokio::test]
     async fn no_score_in_output() {
         let _g = set_token("tok");
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
         let server = make_cli_mock_server(MockCliRunner::with_ok(r#"{"review":[]}"#));
         let result = score_file(&server, "/tmp/test.rs").await;
         assert_eq!(
@@ -191,6 +194,7 @@ mod tests {
     #[tokio::test]
     async fn adds_the_tasks_left_to_fix_about_the_file() {
         let _g = set_token("tok");
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
         let (result, calls) = score_with_snapshot(snapshot_with_task("violated")).await;
         assert_eq!(result["score"], serde_json::json!(6.0));
         assert_eq!(result["tasks"]["summary"]["open"], serde_json::json!(1));
@@ -207,7 +211,44 @@ mod tests {
     #[tokio::test]
     async fn leaves_out_tasks_already_fixed() {
         let _g = set_token("tok");
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
         let (result, _) = score_with_snapshot(snapshot_with_task("satisfied")).await;
         assert_eq!(result, serde_json::json!({"score": 6.0}));
+    }
+
+    #[tokio::test]
+    async fn disabled_preserves_legacy_score_without_objectives_calls() {
+        let _guard = set_token("tok");
+        let (_dir, file) = repo_with_file();
+        let cli = MockCliRunner::with_responses(vec![
+            Ok(r#"{"score":6.0,"review":[]}"#.into()),
+            Ok(r#"{"review":[]}"#.into()),
+        ]);
+        let calls = cli.calls();
+        let server = make_cli_mock_server(cli);
+        assert_eq!(
+            crate::tests::result_text(&score_file(&server, &file).await),
+            "Code Health score: 6"
+        );
+        assert_eq!(
+            crate::tests::result_text(&score_file(&server, &file).await),
+            "Could not determine Code Health score."
+        );
+        assert_eq!(calls.lock().unwrap().len(), 2);
+    }
+    #[tokio::test]
+    async fn does_not_require_git_repository() {
+        let _g = set_token("tok");
+        let (server, requested_checks) =
+            make_check_recording_server(MockCliRunner::with_ok(r#"{"score":9.5,"review":[]}"#));
+        let params = FilePathParam {
+            file_path: "/tmp/outside-git/test.rs".to_string(),
+        };
+        let result = server.code_health_score(Parameters(params)).await.unwrap();
+        assert_success_contains(&result, "Code Health score: 9.5");
+        assert_eq!(
+            *requested_checks.lock().unwrap(),
+            ["file_exists", "supported_file_type"]
+        );
     }
 }

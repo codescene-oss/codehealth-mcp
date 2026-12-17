@@ -193,7 +193,7 @@ mod tests {
         struct SshEnvironment {
             directory: tempfile::TempDir,
             saved: Option<OsString>,
-            _lock: std::sync::MutexGuard<'static, ()>,
+            _lock: crate::config::TestEnvGuard<'static>,
         }
 
         impl SshEnvironment {

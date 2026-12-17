@@ -110,6 +110,7 @@ fn start_env(default_project: Option<&str>, off_paths: &'static [&'static str]) 
     );
     set_env(&mut env, "CS_DISABLE_VERSION_CHECK", "1");
     set_env(&mut env, "CS_DISABLE_TRACKING", "1");
+    set_env(&mut env, "CS_FLAG_OBJECTIVES", "true");
     env.retain(|(k, _)| k != "CS_ONPREM_URL" && k != "CS_DEFAULT_PROJECT_ID");
     if let Some(id) = default_project {
         set_env(&mut env, "CS_DEFAULT_PROJECT_ID", id);
@@ -315,7 +316,7 @@ fn group_of<'a>(result: &'a serde_json::Value, kind: &str) -> &'a serde_json::Va
         .unwrap_or_else(|| panic!("no {kind} group in {result}"))
 }
 
-fn task<'a>(group: &'a serde_json::Value, id: i64) -> &'a serde_json::Value {
+fn task(group: &serde_json::Value, id: i64) -> &serde_json::Value {
     group["tasks"]
         .as_array()
         .expect("tasks")

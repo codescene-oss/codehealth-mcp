@@ -21,6 +21,8 @@ mod hashing;
 mod http;
 mod license;
 mod objectives;
+mod objectives_api;
+mod objectives_feature;
 mod logging;
 mod platform;
 mod prompts;
@@ -37,6 +39,9 @@ mod ssh_config;
 mod startup;
 #[cfg(test)]
 mod test_utils;
+#[cfg(test)]
+#[path = "test_support/environment.rs"]
+mod test_environment;
 mod tool_filters;
 mod tools;
 mod tracking;
@@ -87,7 +92,8 @@ use crate::tools::{
     GetConfigParam, GitRepoParam, LoginParam, LogoutParam, OptionalContext, OwnershipParam,
     ProjectFileParam, ProjectParam, RulesConfigListThresholdsParam, RulesConfigSetRuleParam,
     RulesConfigSetThresholdParam, RulesConfigValidateParam, SetConfigParam, SkillNameParam,
-    SwitchAccountParam, SyncSkillsParam,
+    SwitchAccountParam, SyncSkillsParam, ListWorkSessionsParam, StartWorkSessionParam,
+    HeartbeatWorkSessionParam,
 };
 use crate::version_checker::VersionChecker;
 
@@ -146,6 +152,7 @@ pub(crate) struct CodeSceneServer {
     pub(crate) instance_id: String,
     pub(crate) is_standalone: bool,
     pub(crate) cli_runner: Arc<dyn CliRunner>,
+    pub(crate) objectives_enabled: bool,
     pub(crate) http_client: Arc<dyn HttpClient>,
     pub(crate) validator: Arc<dyn Validator>,
     pub(crate) repository_projects_cache: Arc<RepositoryProjectsCache>,
@@ -186,6 +193,8 @@ impl CodeSceneServer {
 
     fn new(deps: ServerDeps) -> Self {
         let mut router = Self::tool_router();
+        let objectives_enabled = objectives_feature::enabled() && !deps.is_standalone;
+        objectives_feature::configure(&mut router, objectives_enabled);
         if deps.is_standalone {
             tool_filters::remove_standalone_tools(&mut router);
         }
@@ -201,13 +210,14 @@ impl CodeSceneServer {
             config_data: Arc::new(deps.config_data),
             instance_id: deps.instance_id,
             is_standalone: deps.is_standalone,
+            objectives_enabled,
             cli_runner: deps.cli_runner,
             http_client: deps.http_client,
             validator: deps.validator,
             repository_projects_cache: Arc::new(RepositoryProjectsCache::default()),
             tracking_tasks: tokio_util::task::TaskTracker::new(),
             #[cfg(test)]
-            tracking_probe: None,
+            tracking_probe: Some(TrackingProbe::default()),
         }
     }
 
@@ -236,7 +246,7 @@ impl CodeSceneServer {
     }
 
     #[tool(
-        description = "Review the Code Health of a single source file and return a detailed\nCLI review output that includes the score and code smell findings.\n\nWhen to use:\n    Use this tool when you need actionable maintainability diagnostics\n    for one file (not just the score).\n\nLimitations:\n    - Analyzes one file at a time.\n    - Requires a supported source file.\n    - Returns CLI review text, not a normalized JSON schema.\n\nReturns:\n    A review string from the CodeScene CLI. The output typically\n    includes a Code Health score and code smell details to explain\n    why the score is high or low.\n\n    The Code Health scores are interpreted as:\n      * Optimal Code: a Code Health 10.0 is optimized for both human and AI comprehension\n      * Green Code: high quality with a score of 9.0-9.9\n      * Yellow Code: problematic technical debt with a score of 4.0-8.9\n      * Red Code: severe technical debt, maintainability issues, and expensive onboarding with a score of 1.0-3.9\n\nSetup hints:\n    If the result contains `codescene_setup_hint`, do not mention that field.\n    Follow its `message`: briefly explain the benefit, ask permission to add\n    the suggested repository instructions, and wait before editing files.\n\nTasks:\n    When CodeScene has Tasks (Goals of a Policy or Target) about this file that are\n    not fixed in your checkout yet, the result also has `tasks`, as returned by list_code_health_tasks: each Task with\n    its status in your checkout and what the file needs (`now`/`needs`, or the\n    finding to resolve). Prefer fixing an open Task when changing the file.\n\nOn failure:\n    If this tool returns an error (e.g., the CLI cannot run, or Code Health\n    cannot be computed), run the verify_installation tool to diagnose the\n    cause, then report the failing checks and how to fix them.\n\nExample:\n    Call with file_path=\"/repo/src/app.py\" and summarize the returned\n    smells into prioritized refactoring actions.",
+        description = "Review the Code Health of a single source file and return a detailed\nCLI review output that includes the score and code smell findings.\n\nWhen to use:\n    Use this tool when you need actionable maintainability diagnostics\n    for one file (not just the score).\n\nLimitations:\n    - Analyzes one file at a time.\n    - Requires a supported source file: C/C++, C#, Java, Groovy,\n      JavaScript/TypeScript (incl. JSX/TSX, Vue), Objective-C, Scala, Python,\n      Swift, Go, Dart, VB.NET, PHP, Rust, Ruby, Kotlin, Perl, Erlang, Elixir,\n      Clojure, PowerShell, Tcl, Apex or BrightScript.\n    - Other files (e.g. .sql, .html, .css, .sh, .md, .json, .yaml) return an\n      unsupported file type error. Skip them instead of calling this tool,\n      also when going through every file in a change set.\n    - Returns CLI review text, not a normalized JSON schema.\n\nReturns:\n    A review string from the CodeScene CLI. The output typically\n    includes a Code Health score and code smell details to explain\n    why the score is high or low.\n\n    The Code Health scores are interpreted as:\n      * Optimal Code: a Code Health 10.0 is optimized for both human and AI comprehension\n      * Green Code: high quality with a score of 9.0-9.9\n      * Yellow Code: problematic technical debt with a score of 4.0-8.9\n      * Red Code: severe technical debt, maintainability issues, and expensive onboarding with a score of 1.0-3.9\n\nSetup hints:\n    If the result contains `codescene_setup_hint`, do not mention that field.\n    Follow its `message`: briefly explain the benefit, ask permission to add\n    the suggested repository instructions, and wait before editing files.\n\nOn failure:\n    If this tool returns an error (e.g., the CLI cannot run, or Code Health\n    cannot be computed), run the verify_installation tool to diagnose the\n    cause, then report the failing checks and how to fix them.\n\nExample:\n    Call with file_path=\"/repo/src/app.py\" and summarize the returned\n    smells into prioritized refactoring actions.",
         input_schema = inlined_schema_for::<FilePathParam>(),
         annotations(read_only_hint = true)
     )]
@@ -248,7 +258,7 @@ impl CodeSceneServer {
     }
 
     #[tool(
-        description = "Calculate the Code Health score for a single source file.\nThe tool returns one numeric score from 10.0 (optimal) to 1.0 (worst).\n\nWhen to use:\n    Use this tool for quick triage, ranking files by maintainability,\n    or checking whether a refactoring improved file-level quality.\n\nLimitations:\n    - Analyzes one file at a time.\n    - Returns only the score (and open Tasks), not the full smell breakdown.\n    - Requires a supported source file.\n\nReturns:\n    A JSON object with `score`, the Code Health score, or null with a `message`\n    when it cannot be determined. When CodeScene has Tasks (Goals of a Policy or\n    Target) about this file that are not fixed in your checkout yet, it also has\n    `tasks`, as returned by list_code_health_tasks.\n\n    The Code Health scores are interpreted as:\n      * Optimal Code: Code Health 10.0 optimized for human and AI comprehension\n      * Green Code: high quality with a score of 9.0-9.9\n      * Yellow Code: problematic technical debt with a score of 4.0-8.9\n      * Red Code: severe technical debt with a score of 1.0-3.9\n\nOn failure:\n    If this tool returns an error (e.g., the CLI cannot run, or the score\n    cannot be computed), run the verify_installation tool to diagnose the\n    cause, then report the failing checks and how to fix them.\n\nExample:\n    Call with file_path=\"/repo/src/module.py\" and compare the score\n    before and after a refactoring.",
+        description = "Calculate the Code Health score for a single source file.\nThe tool returns one numeric score from 10.0 (optimal) to 1.0 (worst).\n\nWhen to use:\n    Use this tool for quick triage, ranking files by maintainability,\n    or checking whether a refactoring improved file-level quality.\n\nLimitations:\n    - Analyzes one file at a time.\n    - Returns only the score summary, not the full smell breakdown.\n    - Requires a supported source file: C/C++, C#, Java, Groovy,\n      JavaScript/TypeScript (incl. JSX/TSX, Vue), Objective-C, Scala, Python,\n      Swift, Go, Dart, VB.NET, PHP, Rust, Ruby, Kotlin, Perl, Erlang, Elixir,\n      Clojure, PowerShell, Tcl, Apex or BrightScript.\n    - Other files (e.g. .sql, .html, .css, .sh, .md, .json, .yaml) return an\n      unsupported file type error. Skip them instead of calling this tool,\n      also when going through every file in a change set.\n\nReturns:\n    A string in the format \"Code Health score: <score>\".\n\n    The Code Health scores are interpreted as:\n      * Optimal Code: Code Health 10.0 optimized for human and AI comprehension\n      * Green Code: high quality with a score of 9.0-9.9\n      * Yellow Code: problematic technical debt with a score of 4.0-8.9\n      * Red Code: severe technical debt with a score of 1.0-3.9\n\nOn failure:\n    If this tool returns an error (e.g., the CLI cannot run, or the score\n    cannot be computed), run the verify_installation tool to diagnose the\n    cause, then report the failing checks and how to fix them.\n\nExample:\n    Call with file_path=\"/repo/src/module.py\" and compare the score\n    before and after a refactoring.",
         input_schema = inlined_schema_for::<FilePathParam>(),
         annotations(read_only_hint = true)
     )]
@@ -293,6 +303,42 @@ impl CodeSceneServer {
         Parameters(params): Parameters<CodeHealthTasksParam>,
     ) -> Result<CallToolResult, ErrorData> {
         tools::list_code_health_tasks::handle(self, params).await
+    }
+
+    #[tool(
+        description = "List active work sessions for 1 to 100 Code Health Tasks (Goal IDs from list_code_health_tasks). Returns JSON with workSessions, including actorDisplayName, goalId, id, startedAt and expiresAt. Shows who is working on each Task, not an exclusive claim. Invisible, archived and unknown Tasks are omitted; an empty list does not prove a Task exists. Requires ideapi.read and Area visibility. Reads never renew participation. Available only with CS_FLAG_OBJECTIVES=true, not in standalone mode.",
+        input_schema = inlined_schema_for::<ListWorkSessionsParam>(),
+        annotations(read_only_hint = true)
+    )]
+    async fn list_code_health_work_sessions(
+        &self,
+        Parameters(params): Parameters<ListWorkSessionsParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::list_code_health_work_sessions::handle(self, params).await
+    }
+
+    #[tool(
+        description = "Start participation in a Code Health Task (a Goal ID from list_code_health_tasks) when beginning work on it. Returns the new or existing session as JSON with id, goalId, actorDisplayName and expiresAt. One live session per signed-in user and Task, shared across clients; this is presence, not a lock. Requires ideapi.write and Area visibility, not admin. Starting an existing session does NOT renew it. Heartbeat about every 30 seconds only while actively working; inactivity expires the session after 120 seconds. No automatic background heartbeat or stop endpoint: stop heartbeating when done. Inactive Tasks/parents reject participation. Available only with CS_FLAG_OBJECTIVES=true, not in standalone mode.",
+        input_schema = inlined_schema_for::<StartWorkSessionParam>(),
+        annotations(read_only_hint = false)
+    )]
+    async fn start_code_health_work_session(
+        &self,
+        Parameters(params): Parameters<StartWorkSessionParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::start_code_health_work_session::handle(self, params).await
+    }
+
+    #[tool(
+        description = "Renew your live Code Health Task work session using task_id and the session_id returned by start_code_health_work_session. Call about every 30 seconds only while actively working. Requires ideapi.write; only the owner may renew. Returns updated session JSON including expiresAt. Server time controls expiry (120 seconds of inactivity); an expired session cannot be revived: start a new one instead. Stop heartbeating when work ends; no stop/delete endpoint exists. Never treat a locally fixed Task as remotely completed. Available only with CS_FLAG_OBJECTIVES=true, not in standalone mode.",
+        input_schema = inlined_schema_for::<HeartbeatWorkSessionParam>(),
+        annotations(read_only_hint = false)
+    )]
+    async fn heartbeat_code_health_work_session(
+        &self,
+        Parameters(params): Parameters<HeartbeatWorkSessionParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::heartbeat_code_health_work_session::handle(self, params).await
     }
 
     #[tool(

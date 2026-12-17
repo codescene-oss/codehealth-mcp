@@ -1,4 +1,5 @@
 use crate::auth::{self, AuthCredential};
+use crate::tools::validation::ValidationError;
 use crate::{analytics_attribution, errors, tracking, CodeSceneServer};
 #[cfg(test)]
 use std::sync::Arc;
@@ -60,7 +61,45 @@ impl<'a> ContextualErrorEvent<'a> {
     }
 }
 
+/// Validation failures that mean "this tool does not apply to this file"
+/// rather than "something went wrong". They are sent as `mcp-tool-skipped`
+/// instead of `mcp-error`, so an agent looping over non-source files does
+/// not show up as an error spike.
+const SKIP_KINDS: &[&str] = &["unsupported_file_type"];
+
+fn skip_properties(tool: &str, error: &ValidationError) -> serde_json::Value {
+    let mut props = serde_json::json!({ "tool": tool, "reason": error.kind });
+    if let Some(detail) = &error.detail {
+        props["detail"] = serde_json::json!(detail);
+    }
+    props
+}
+
 impl CodeSceneServer {
+    /// Track a failed input validation: as a skip for [`SKIP_KINDS`],
+    /// otherwise as an error.
+    pub(crate) fn track_validation_failure(
+        &self,
+        tool: &str,
+        error: &ValidationError,
+        context: analytics_attribution::AnalyticsContext,
+    ) {
+        if !SKIP_KINDS.contains(&error.kind) {
+            self.track_contextual_err(
+                ContextualErrorEvent {
+                    error_kind: error.kind,
+                    tool,
+                    detail: error.detail.as_deref(),
+                    context,
+                },
+                error,
+            );
+            return;
+        }
+        tracing::info!(tool, reason = error.kind, "tool skipped");
+        self.track_with_context("tool-skipped", skip_properties(tool, error), context);
+    }
+
     pub(crate) fn track(&self, event: &str, props: serde_json::Value) {
         self.track_with_context(
             event,
@@ -182,5 +221,43 @@ impl CodeSceneServer {
                 .and_then(|credential| credential.api_root().ok()),
         };
         (auth, credential)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn validation_error(kind: &'static str, detail: Option<&str>) -> ValidationError {
+        ValidationError {
+            message: "message with /private/path".to_string(),
+            kind,
+            detail: detail.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn skip_properties_carry_tool_reason_and_detail_only() {
+        let props = skip_properties(
+            "code-health-score",
+            &validation_error("unsupported_file_type", Some(".sql")),
+        );
+        assert_eq!(
+            props,
+            serde_json::json!({
+                "tool": "code-health-score",
+                "reason": "unsupported_file_type",
+                "detail": ".sql"
+            })
+        );
+    }
+
+    #[test]
+    fn skip_properties_omit_missing_detail() {
+        let props = skip_properties(
+            "code-health-review",
+            &validation_error("unsupported_file_type", None),
+        );
+        assert!(props.get("detail").is_none());
     }
 }

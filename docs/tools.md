@@ -18,7 +18,7 @@ file, not a glob pattern. Paths containing brackets, such as Next.js dynamic rou
 
 **Availability:** All Users
 
-Calculate the Code Health score for a single source file. Returns JSON with `score`, one numeric score from 10.0 (optimal) to 1.0 (worst). Use for quick triage, ranking files by maintainability, or checking whether a refactoring improved file-level quality. For CodeScene Core users, the result also includes `tasks` when Policies or Targets have Tasks not yet fixed in your checkout about the file, in the same shape as `list_code_health_tasks`.
+Calculate the Code Health score for a single source file. By default, returns `Code Health score: <score>`, from 10.0 (optimal) to 1.0 (worst). Use for quick triage, ranking files by maintainability, or checking whether a refactoring improved file-level quality. With the experimental `CS_FLAG_OBJECTIVES=true` flag in API-connected mode, returns JSON with `score` (or null and a `message`), plus `tasks` when open Tasks cover the file.
 
 ### `code_health_review`
 
@@ -85,6 +85,13 @@ Set a Code Health threshold value in a rules file (for example, the number of li
 
 These tools connect to the CodeScene API to provide project-level analysis data. They require a CodeScene Core users (cloud or on-prem) instance and a Personal Access Token.
 
+**Experimental objectives:** Policies, Targets, Tasks and work-session tools are
+hidden by default. Set `CS_FLAG_OBJECTIVES=true` (or `1`) in the MCP server's
+environment and restart the MCP server to opt in. This also enables the `tasks`
+enrichment described above for reviews and delta tools. Without the flag, those
+outputs and tool descriptions retain their existing behavior and no objectives
+requests are made. Standalone mode never enables these features.
+
 ### `select_project`
 
 **Availability:** CodeScene Core users (cloud or on-prem)
@@ -117,9 +124,36 @@ List the technical debt goals for a specific file in a project. Use when you nee
 
 ### `list_code_health_tasks`
 
-**Availability:** CodeScene Core users (cloud or on-prem)
+**Availability:** Experimental, `CS_FLAG_OBJECTIVES=true`, API-connected only
 
 List the Policies, Targets and Goals that cover a local repository, worded like the Tasks tab of the CodeScene IDE extensions: each Policy and Target is shown with its Goals, which are shown as Tasks. Every Task is evaluated against the files in your checkout, and Tasks already fixed there are left out of the list (they are still counted), so an agent can pick an open Task, improve its files, and call the tool again with `task_id` to confirm the Task is fixed before committing. Returns, per Task, its status in your checkout and at CodeScene, and the files with their current (`now`) and required (`needs`) Code Health, or the Code Health issues of the function to fix. The project is `project_id`, else `default_project_id`, else the one the repository's git remotes identify.
+
+### Work sessions
+
+**Availability:** Experimental, `CS_FLAG_OBJECTIVES=true`, API-connected only
+
+Work sessions show participation in a Task, not an exclusive claim or a completion
+signal. They use the CodeScene work-session HTTP API with the active OAuth session
+or PAT. The server must support that API and the user must have Area visibility
+and `ideapi.read` (list) / `ideapi.write` (start and heartbeat) scopes.
+
+| Tool | Inputs | Behavior |
+| --- | --- | --- |
+| `list_code_health_work_sessions` | `task_ids`: 1–100 positive Task/Goal IDs | Lists active sessions in `workSessions`. Unknown, archived or invisible Tasks are omitted. Reads do not renew sessions. |
+| `start_code_health_work_session` | `task_id` | Starts a session, or returns the user's existing live session without renewing it. Returns `id`, `goalId`, participant details and `expiresAt`. |
+| `heartbeat_code_health_work_session` | `task_id`, `session_id` | Renews the owner's live session and returns its updated expiry. |
+
+After selecting a Task with `list_code_health_tasks`, start participation when
+beginning work. Heartbeat about every **30 seconds**, only while actively working.
+The server expires sessions after **120 seconds** of inactivity. There is no
+automatic background heartbeat and no stop/delete endpoint: stop heartbeating
+when finished. Expired sessions cannot be revived; start a new one. Starting and
+heartbeating can be rejected when the Task or parent is inactive. A Task fixed in
+the checkout is not necessarily completed at CodeScene until analysis runs.
+
+Cloud work-session requests go to `https://codescene.io/api`; on-prem requests use
+`<CS_ONPREM_URL>/api`. `CS_CLOUD_REBORN_API_URL` may override the Cloud endpoint for
+testing; HTTPS is required except for local test servers.
 
 ### `code_ownership_for_path`
 

@@ -1,0 +1,21 @@
+{
+  "name": "codescene",
+  "description": "CodeScene Code Health analysis \u2014 review, refactor, and safeguard code quality with AI-friendly tools.",
+  "version": "1.5.27",
+  "author": {
+    "name": "CodeScene",
+    "email": "support@codescene.com"
+  },
+  "homepage": "https://codescene.com",
+  "repository": "https://github.com/codescene-oss/codehealth-mcp",
+  "license": "Apache-2.0",
+  "keywords": [
+    "code-health",
+    "code-quality",
+    "refactoring",
+    "technical-debt",
+    "codescene"
+  ],
+  "logo": "assets/logo.png",
+  "mcpServers": ".mcp.json"
+}

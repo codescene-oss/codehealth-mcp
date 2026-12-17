@@ -14,7 +14,7 @@ pub fn get_single(key: &str, data: &ConfigData, is_standalone: bool) -> String {
 
     let mut result = format_option_json(option, data);
     if option.key == "enabled_tools" {
-        result["available_tools"] = json!(config::CONFIGURABLE_TOOL_NAMES);
+        result["available_tools"] = json!(config::configurable_tool_names());
     }
     serde_json::to_string(&result).unwrap_or_default()
 }
@@ -192,7 +192,7 @@ fn unknown_tool_names_warning(option: &config::ConfigOption, value: &str) -> Opt
     Some(format!(
         "Unrecognized tool name(s): {}. Valid names: {}",
         unknown.join(", "),
-        config::CONFIGURABLE_TOOL_NAMES.join(", "),
+        config::configurable_tool_names().join(", "),
     ))
 }
 
@@ -417,9 +417,8 @@ mod tests {
     {
         let _lock = config::lock_test_env();
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("CS_CONFIG_DIR", dir.path().as_os_str());
+        let _override = config::EnvOverride::set("CS_CONFIG_DIR", dir.path());
         f().await;
-        std::env::remove_var("CS_CONFIG_DIR");
     }
 
     #[tokio::test]
@@ -537,10 +536,8 @@ mod tests {
         Fut: std::future::Future<Output = R>,
     {
         let _lock = config::lock_test_env();
-        std::env::set_var("CS_CONFIG_DIR", IMPOSSIBLE_CONFIG_DIR);
-        let result = f().await;
-        std::env::remove_var("CS_CONFIG_DIR");
-        result
+        let _override = config::EnvOverride::set("CS_CONFIG_DIR", IMPOSSIBLE_CONFIG_DIR);
+        f().await
     }
 
     // ---- restart_warning for enabled_tools ----

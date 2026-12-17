@@ -459,7 +459,7 @@ fn repo_relative(file: &Path) -> Option<(std::path::PathBuf, String)> {
 /// The Tasks left to fix about `file`, see `tasks_for_files`. None in standalone mode,
 /// where there are no Tasks, and for a file outside a git repository.
 pub(crate) async fn tasks_for_file(server: &crate::CodeSceneServer, file: &Path) -> Option<Value> {
-    if server.is_standalone {
+    if !server.objectives_enabled || server.is_standalone {
         return None;
     }
     let (root, rel) = repo_relative(file)?;
@@ -478,7 +478,7 @@ pub(crate) async fn delta_with_tasks(
 ) -> String {
     let unchanged = serde_json::to_string(delta).unwrap_or_default();
     let root = crate::cli::find_git_root(repo);
-    let Some(root) = root.filter(|_| !server.is_standalone) else {
+    let Some(root) = root.filter(|_| server.objectives_enabled && !server.is_standalone) else {
         return unchanged;
     };
     let mut paths: Vec<String> = delta.results.iter().map(|r| r.name.clone()).collect();
@@ -556,6 +556,20 @@ mod tests {
         server.is_standalone = true;
         let out = delta_with_tasks(&server, Path::new("."), "HEAD", &delta).await;
         assert!(!out.contains("\"tasks\""), "{out}");
+        assert!(calls.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn disabled_delta_is_unchanged_without_objectives_calls() {
+        let _guard = crate::config::lock_test_env();
+        let cli = MockCliRunner::with_ok(&snapshot().to_string());
+        let calls = cli.calls();
+        let server = crate::tests::make_cli_mock_server(cli);
+        let delta = crate::delta::analyze_delta_output(r#"{"results":[]}"#);
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::create_dir(directory.path().join(".git")).unwrap();
+        let result = delta_with_tasks(&server, directory.path(), "HEAD", &delta).await;
+        assert_eq!(result, serde_json::to_string(&delta).unwrap());
         assert!(calls.lock().unwrap().is_empty());
     }
 

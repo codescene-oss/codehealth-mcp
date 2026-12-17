@@ -36,6 +36,7 @@ fn spawn_line_reader<R: std::io::Read + Send + 'static>(
 }
 
 pub struct MCPClient {
+    _sandbox: crate::test_environment::Sandbox,
     command: Vec<String>,
     env: Vec<(String, String)>,
     cwd: Option<String>,
@@ -46,9 +47,13 @@ pub struct MCPClient {
 
 impl MCPClient {
     pub fn new(command: Vec<String>, env: Vec<(String, String)>, cwd: Option<String>) -> Self {
+        let sandbox = crate::test_environment::Sandbox::new();
+        let mut isolated_env = sandbox.environment();
+        isolated_env.extend(env);
         Self {
+            _sandbox: sandbox,
             command,
-            env,
+            env: isolated_env.into_iter().collect(),
             cwd,
             process: None,
             responses: Arc::new(Mutex::new(VecDeque::new())),
@@ -286,3 +291,6 @@ impl Drop for MCPClient {
         self.stop();
     }
 }
+
+#[cfg(test)]
+mod isolation_tests;

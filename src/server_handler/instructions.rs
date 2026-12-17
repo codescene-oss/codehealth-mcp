@@ -40,10 +40,17 @@ fn append_api_tools_section(text: &mut String, is_standalone: bool) {
              - list_technical_debt_goals_for_project_file: File-level goals.\n\
              - list_technical_debt_hotspots_for_project: View hotspots.\n\
              - list_technical_debt_hotspots_for_project_file: File-level hotspots.\n\
-             - list_code_health_tasks: Policies, Targets and Tasks for a repository, checked locally.\n\
              - code_ownership_for_path: Find code owners.\n\
              - show_mcp_usage_overview: View personal MCP safeguard usage and impact.\n",
         );
+        if crate::objectives_feature::enabled() {
+            text.push_str(
+                "- list_code_health_tasks: Policies, Targets and Tasks for a repository, checked locally.\n\
+                 - list_code_health_work_sessions: See who is working on Tasks.\n\
+                 - start_code_health_work_session: Start participation in a Task.\n\
+                 - heartbeat_code_health_work_session: Renew participation while actively working.\n",
+            );
+        }
     }
 }
 
@@ -104,6 +111,18 @@ pub(crate) fn build_instructions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn objectives_instructions_require_opt_in_and_api_mode() {
+        let _guard = crate::config::lock_test_env();
+        assert!(!build_instructions(false, false, false).contains("list_code_health_tasks"));
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
+        let text = build_instructions(false, false, false);
+        for name in crate::objectives_feature::TOOLS {
+            assert!(text.contains(name), "{name}");
+            assert!(!build_instructions(true, false, false).contains(name), "{name}");
+        }
+    }
 
     #[test]
     fn build_instructions_omits_login_in_docker() {

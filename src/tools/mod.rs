@@ -5,6 +5,7 @@ pub mod analyze_change_set;
 pub mod code_health_refactoring_business_case;
 pub mod code_health_review;
 pub mod code_health_score;
+pub mod code_health_work_sessions;
 pub mod code_ownership_for_path;
 pub mod codescene_links;
 pub mod common;
@@ -13,7 +14,9 @@ pub mod explain_code_health;
 pub mod explain_code_health_productivity;
 pub mod get_config;
 pub mod get_skill_manifest;
+pub mod heartbeat_code_health_work_session;
 pub mod list_code_health_tasks;
+pub mod list_code_health_work_sessions;
 pub mod list_skills;
 pub mod list_technical_debt_goals_for_project;
 pub mod list_technical_debt_goals_for_project_file;
@@ -32,6 +35,7 @@ pub mod rules_config_validate;
 pub mod select_project;
 pub mod set_config;
 pub mod sync_skills;
+pub mod start_code_health_work_session;
 pub mod validation;
 pub mod verify_installation;
 
@@ -107,6 +111,29 @@ pub struct CodeHealthTasksParam {
     /// returned, also when it is fixed in your checkout, for example to confirm a fix.
     #[serde(default)]
     pub task_id: Option<i64>,
+}
+
+/// Active participation in the given Tasks, using the API's Goal IDs.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ListWorkSessionsParam {
+    /// Between 1 and 100 positive Task (Goal) IDs from list_code_health_tasks.
+    pub task_ids: Vec<i64>,
+}
+
+/// Start participation in a Task.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct StartWorkSessionParam {
+    /// Positive Task (Goal) ID from list_code_health_tasks.
+    pub task_id: i64,
+}
+
+/// Renew participation while actively working on a Task.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct HeartbeatWorkSessionParam {
+    /// Positive Task (Goal) ID.
+    pub task_id: i64,
+    /// Positive session ID returned by start_code_health_work_session.
+    pub session_id: i64,
 }
 
 /// Parameters for analyzing a change set (branch diff).

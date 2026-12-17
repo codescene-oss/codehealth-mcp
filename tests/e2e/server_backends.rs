@@ -163,6 +163,7 @@ impl DockerBackend {
         "CS_ACCESS_TOKEN",
         "CS_ONPREM_URL",
         "CS_CLOUD_REBORN_API_URL",
+        "CS_FLAG_OBJECTIVES",
         "CS_DEFAULT_PROJECT_ID",
         "CS_VERSION_CHECK_URL",
         "CS_DISABLE_VERSION_CHECK",
@@ -374,28 +375,22 @@ impl NpmBackend {
     /// Run the bin script once to download and cache the binary.
     /// This prevents parallel tests from racing on the same cache file.
     fn prime_binary_cache(bin_script: &Path, http_port: u16) {
-        let mut env: HashMap<String, String> = std::env::vars().collect();
+        let sandbox = crate::test_environment::Sandbox::new();
+        let mut env = base_env();
+        env.extend(sandbox.environment());
         env.insert(
             "CS_MCP_DOWNLOAD_BASE_URL".to_string(),
             format!("http://127.0.0.1:{http_port}"),
         );
         env.remove("CS_MCP_BINARY_PATH");
 
-        let mut child = Command::new(bin_script)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
+        let output = Command::new(bin_script)
+            .arg("--version")
             .env_clear()
             .envs(&env)
-            .spawn()
+            .output()
             .expect("prime binary cache");
-
-        // Wait for the process to be alive (binary downloaded + started)
-        std::thread::sleep(std::time::Duration::from_secs(15));
-
-        // Kill it — we only needed the download side-effect
-        let _ = child.kill();
-        let _ = child.wait();
+        assert!(output.status.success(), "binary cache priming failed");
     }
 
     fn start_file_server(serve_dir: &Path) -> u16 {
@@ -502,9 +497,18 @@ impl ServerBackend for NpmBackend {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/// Build the base environment from the current process env.
+/// Keep explicit API test credentials, but never inherit user storage or OAuth state.
 pub fn base_env() -> HashMap<String, String> {
-    env::vars().collect()
+    env::vars()
+        .filter(|(key, _)| inherits_test_variable(key))
+        .collect()
+}
+
+fn inherits_test_variable(key: &str) -> bool {
+    !crate::test_environment::STORAGE_VARS.contains(&key)
+        && !key.starts_with("CS_OAUTH_")
+        && key != "CS_ACCOUNT_ID"
+        && key != "CS_FLAG_OBJECTIVES"
 }
 
 /// Find an executable on PATH (simplified `which`).
@@ -608,3 +612,6 @@ pub fn skip_if_docker(reason: &str) {
         eprintln!("  SKIP (Docker): {reason}");
     }
 }
+
+#[cfg(test)]
+mod isolation_tests;

@@ -19,6 +19,8 @@ mod mcp_client;
 mod response_parsers;
 mod server_backends;
 mod tests;
+#[path = "../../src/test_support/environment.rs"]
+mod test_environment;
 
 use file_utils::{create_git_repo, create_temp_dir};
 use fixtures::get_sample_files;
@@ -132,6 +134,12 @@ macro_rules! e2e_tests {
 // ============================================================================
 // Tests
 // ============================================================================
+
+// --- Experimental Work Sessions ---
+e2e_tests!(code_health_work_sessions {
+    test_work_sessions_opt_in_lifecycle,
+    test_work_sessions_hidden_by_default,
+});
 
 // --- OAuth Account Drift ---
 e2e_tests!(automatic_account_switching {
@@ -396,7 +404,7 @@ e2e_tests!(error_logging {
     test_error_telemetry_invalid_token,
     test_error_logged_to_file,
     test_file_logging_disabled_when_zero,
-    test_unsupported_file_type_detail_in_telemetry,
+    test_unsupported_file_type_tracked_as_skip,
 });
 
 // --- File Logging Startup ---
@@ -483,6 +491,8 @@ e2e_tests!(oauth_login {
 
 // --- OAuth Login Flow (real CLI + mock IdP, host-only) ---
 e2e_tests!(oauth_login_flow {
+    #[cfg(target_os = "linux")]
+    test_oauth_wsl_login_without_linux_browser,
     test_oauth_authorization_code_flow_persists_token,
     test_oauth_flow_fails_when_routes_missing,
 });

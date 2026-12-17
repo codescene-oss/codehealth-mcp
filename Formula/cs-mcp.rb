@@ -4,13 +4,13 @@
 class CsMcp < Formula
   desc "MCP Server exposing Code Health analysis as AI-friendly tools"
   homepage "https://github.com/codescene-oss/codehealth-mcp"
-  version "1.5.24"
+  version "1.5.27"
   license "MIT"
 
   on_macos do
     on_arm do
       url "https://github.com/codescene-oss/codehealth-mcp/releases/download/MCP-#{version}/cs-mcp-macos-aarch64.zip"
-      sha256 "1e33f05d4d74205419a276841a883518a0b49d300b73f803c5c44af1589f0d56"
+      sha256 "7fdbfc9ae5719e9fb27671de159bbe5163272fb806f8dcfbf9bf397de552782b"
 
       define_method(:install) do
         bin.install "cs-mcp-macos-aarch64" => "cs-mcp"
@@ -19,7 +19,7 @@ class CsMcp < Formula
 
     on_intel do
       url "https://github.com/codescene-oss/codehealth-mcp/releases/download/MCP-#{version}/cs-mcp-macos-amd64.zip"
-      sha256 "ce41dee1854f786c1a9ec36441791be76f4d4181905114d3b3ae134f6a3788f0"
+      sha256 "d3a41c0232841a25c52ca802f298bf88a2c6b7fa05ad2c9d3550cd56019dd92d"
 
       define_method(:install) do
         bin.install "cs-mcp-macos-amd64" => "cs-mcp"
@@ -30,7 +30,7 @@ class CsMcp < Formula
   on_linux do
     on_arm do
       url "https://github.com/codescene-oss/codehealth-mcp/releases/download/MCP-#{version}/cs-mcp-linux-aarch64.zip"
-      sha256 "80afaf434660e164fa6c1caba27046166d12a7ee14216f6ceb519e35da81a49c"
+      sha256 "ed596bacca92f6d57cdc06aa559a8dbb58923b286bb53358b9c02d70617dfe0f"
 
       define_method(:install) do
         bin.install "cs-mcp-linux-aarch64" => "cs-mcp"
@@ -39,7 +39,7 @@ class CsMcp < Formula
 
     on_intel do
       url "https://github.com/codescene-oss/codehealth-mcp/releases/download/MCP-#{version}/cs-mcp-linux-amd64.zip"
-      sha256 "5a7c7cdd2ecdfdba4487fa7565be63202b0bb3ed657bc3eae3469e7771f594ab"
+      sha256 "51d4d3e564cb9339e5961cbbfd8e948e74128c621c08bb45c72b6b171ebd8b40"
 
       define_method(:install) do
         bin.install "cs-mcp-linux-amd64" => "cs-mcp"

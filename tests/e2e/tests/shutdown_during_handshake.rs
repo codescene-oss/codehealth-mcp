@@ -23,7 +23,8 @@ fn shutdown_setup() -> (Vec<String>, Vec<(String, String)>, tempfile::TempDir) {
     let backend = create_backend(executable);
     let temp_dir = create_temp_dir("cs_mcp_shutdown_test_").expect("temp dir");
     let base = base_env();
-    let env = backend.get_env(&base, temp_dir.path());
+    let mut env = crate::test_environment::storage_environment(temp_dir.path());
+    env.extend(backend.get_env(&base, temp_dir.path()));
     let env_vec: Vec<(String, String)> = env.into_iter().collect();
     let command = backend.get_command(temp_dir.path());
     (command, env_vec, temp_dir)
@@ -37,6 +38,7 @@ fn spawn_server(command: &[String], env: &[(String, String)], cwd: &Path) -> std
     let (program, args) = command.split_first().expect("command must not be empty");
     ProcessCommand::new(program)
         .args(args)
+        .env_clear()
         .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
         .current_dir(cwd)
         .stdin(Stdio::piped())

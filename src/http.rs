@@ -44,6 +44,7 @@ pub struct HttpRequest {
 pub enum Method {
     Get,
     Post,
+    Put,
 }
 
 /// Trait abstracting HTTP operations for dependency injection.
@@ -116,6 +117,7 @@ impl HttpClient for ReqwestClient {
         let builder = match request.method {
             Method::Get => client.get(&request.url),
             Method::Post => client.post(&request.url),
+            Method::Put => client.put(&request.url),
         };
 
         let mut builder = builder.timeout(std::time::Duration::from_secs(request.timeout_secs));

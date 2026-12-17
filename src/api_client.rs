@@ -50,7 +50,7 @@ async fn query_api_url_with_auth(
     parse_api_response(resp)
 }
 
-fn build_api_headers(token: &str) -> HashMap<String, String> {
+pub(crate) fn build_api_headers(token: &str) -> HashMap<String, String> {
     let mut headers = HashMap::from([
         ("Accept".to_string(), "application/json".to_string()),
         (
@@ -65,7 +65,7 @@ fn build_api_headers(token: &str) -> HashMap<String, String> {
     headers
 }
 
-fn parse_api_response(resp: HttpResponse) -> Result<Value, ApiError> {
+pub(crate) fn parse_api_response(resp: HttpResponse) -> Result<Value, ApiError> {
     if !resp.is_success() {
         return Err(ApiError::Status {
             status: resp.status,
@@ -258,11 +258,10 @@ mod tests {
     use super::*;
     use crate::config;
     use crate::http::tests::MockHttpClient;
-    use std::sync::MutexGuard;
 
     /// Lock env vars and set up standard API test environment.
     /// Returns a guard that must be held for the duration of the test.
-    fn lock_api_env(token: &str) -> MutexGuard<'static, ()> {
+    fn lock_api_env(token: &str) -> crate::config::TestEnvGuard<'static> {
         let guard = config::lock_test_env();
         std::env::remove_var("CS_ONPREM_URL");
         std::env::set_var("CS_ACCESS_TOKEN", token);

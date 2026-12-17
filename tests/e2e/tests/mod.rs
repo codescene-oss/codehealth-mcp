@@ -40,6 +40,7 @@ pub mod automatic_account_switching;
 pub mod bundled_docs;
 pub mod business_case;
 pub mod code_health_tasks;
+pub mod code_health_work_sessions;
 pub mod cloudfront_headers;
 pub mod configure;
 pub mod core_tools;

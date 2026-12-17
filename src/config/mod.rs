@@ -27,14 +27,15 @@ static CLIENT_ENV_VARS: OnceLock<HashSet<String>> = OnceLock::new();
 static CLIENT_ENV_VARS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
 #[cfg(test)]
-static TEST_ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+mod test_env;
 
 #[cfg(test)]
-pub(crate) fn lock_test_env() -> std::sync::MutexGuard<'static, ()> {
-    let guard = TEST_ENV_LOCK
-        .get_or_init(|| Mutex::new(()))
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
+pub(crate) use test_env::{EnvOverride, TestEnvGuard};
+
+#[cfg(test)]
+/// Serialize environment mutations in a fresh config sandbox and restore on unwind.
+pub(crate) fn lock_test_env() -> TestEnvGuard<'static> {
+    let guard = test_env::lock();
     // Snapshots accumulate across tests; clear so a prior `prepare_auth_cli_env`
     // cannot permanently mark vars like CS_OAUTH_CLIENT as client-owned.
     if let Some(store) = CLIENT_ENV_VARS.get() {
@@ -167,6 +168,12 @@ pub struct ConfigData {
     pub values: HashMap<String, String>,
 }
 
+#[cfg(test)]
+pub fn config_dir() -> PathBuf {
+    test_env::config_dir()
+}
+
+#[cfg(not(test))]
 pub fn config_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("CS_CONFIG_DIR") {
         return PathBuf::from(dir);
@@ -513,10 +520,9 @@ mod tests {
     #[test]
     fn config_dir_uses_env_override() {
         let _lock = lock_test_env();
-        std::env::set_var("CS_CONFIG_DIR", "/tmp/test-config-dir");
+        let _override = EnvOverride::set("CS_CONFIG_DIR", "/tmp/test-config-dir");
         let dir = config_dir();
         assert_eq!(dir.to_string_lossy(), "/tmp/test-config-dir");
-        std::env::remove_var("CS_CONFIG_DIR");
     }
 
     // ---- load / save via CS_CONFIG_DIR ----
@@ -529,10 +535,8 @@ mod tests {
     {
         let _lock = lock_test_env();
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("CS_CONFIG_DIR", dir.path().as_os_str());
-        let result = f(dir.path());
-        std::env::remove_var("CS_CONFIG_DIR");
-        result
+        let _override = EnvOverride::set("CS_CONFIG_DIR", dir.path());
+        f(dir.path())
     }
 
     #[test]
@@ -774,7 +778,7 @@ mod tests {
     async fn write_env_multi_skips_unknown_keys_but_applies_known_ones() {
         let _lock = lock_test_env();
         let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("CS_CONFIG_DIR", dir.path().as_os_str());
+        let _override = EnvOverride::set("CS_CONFIG_DIR", dir.path());
 
         let result = write_env_multi(&[
             ("not_a_real_config_key", "whatever"),
@@ -788,7 +792,6 @@ mod tests {
             Some("/cert.pem")
         );
 
-        std::env::remove_var("CS_CONFIG_DIR");
         std::env::remove_var("REQUESTS_CA_BUNDLE");
     }
 }
