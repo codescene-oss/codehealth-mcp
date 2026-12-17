@@ -20,6 +20,9 @@ mod git_repository;
 mod hashing;
 mod http;
 mod license;
+mod objectives;
+mod objectives_api;
+mod objectives_feature;
 mod logging;
 mod platform;
 mod prompts;
@@ -85,11 +88,12 @@ use crate::http::HttpClient;
 use crate::repository_projects::RepositoryProjectsCache;
 use crate::tools::validation::Validator;
 use crate::tools::{
-    BusinessCaseParam, ChangeSetParam, DownloadSkillParam, FilePathParam, GetConfigParam,
-    GitRepoParam, LoginParam, LogoutParam, OptionalContext, OwnershipParam, ProjectFileParam,
-    ProjectParam, RulesConfigListThresholdsParam, RulesConfigSetRuleParam,
+    BusinessCaseParam, ChangeSetParam, CodeHealthTasksParam, DownloadSkillParam, FilePathParam,
+    GetConfigParam, GitRepoParam, LoginParam, LogoutParam, OptionalContext, OwnershipParam,
+    ProjectFileParam, ProjectParam, RulesConfigListThresholdsParam, RulesConfigSetRuleParam,
     RulesConfigSetThresholdParam, RulesConfigValidateParam, SetConfigParam, SkillNameParam,
-    SwitchAccountParam, SyncSkillsParam,
+    SwitchAccountParam, SyncSkillsParam, ListWorkSessionsParam, StartWorkSessionParam,
+    HeartbeatWorkSessionParam,
 };
 use crate::version_checker::VersionChecker;
 
@@ -148,6 +152,7 @@ pub(crate) struct CodeSceneServer {
     pub(crate) instance_id: String,
     pub(crate) is_standalone: bool,
     pub(crate) cli_runner: Arc<dyn CliRunner>,
+    pub(crate) objectives_enabled: bool,
     pub(crate) http_client: Arc<dyn HttpClient>,
     pub(crate) validator: Arc<dyn Validator>,
     pub(crate) repository_projects_cache: Arc<RepositoryProjectsCache>,
@@ -188,6 +193,8 @@ impl CodeSceneServer {
 
     fn new(deps: ServerDeps) -> Self {
         let mut router = Self::tool_router();
+        let objectives_enabled = objectives_feature::enabled() && !deps.is_standalone;
+        objectives_feature::configure(&mut router, objectives_enabled);
         if deps.is_standalone {
             tool_filters::remove_standalone_tools(&mut router);
         }
@@ -203,6 +210,7 @@ impl CodeSceneServer {
             config_data: Arc::new(deps.config_data),
             instance_id: deps.instance_id,
             is_standalone: deps.is_standalone,
+            objectives_enabled,
             cli_runner: deps.cli_runner,
             http_client: deps.http_client,
             validator: deps.validator,
@@ -262,7 +270,7 @@ impl CodeSceneServer {
     }
 
     #[tool(
-        description = "Review all modified and staged files in a repository and report\nCode Health degradations before commit.\n\nWhen to use:\n    Use this tool as a pre-commit safeguard on local changes to catch\n    regressions and code smells before creating a commit.\n\nLimitations:\n    - Requires a valid git repository path.\n    - Evaluates current local modifications/staged changes only.\n    - Output is JSON text from the CLI command.\n\nReturns:\n    A JSON object containing:\n      - quality_gates: the central outcome, summarizing whether the commit passes or fails Code Health thresholds for the checked files.\n      - metadata: scope and coverage details from the CLI, including `status` plus file counts such as `checked-file-count`. Use this to distinguish an empty `results` array caused by clean checked changes from one caused by no applicable changes.\n      - results: an array of objects for each file with:\n          - name: the name of the file whose Code Health is impacted (positively or negatively).\n          - verdict: `improved`, `degraded`, `stable`, or `unknown`.\n          - findings: an array describing improvements/degradation for each code smell.\n\nSetup hints:\n    If the result contains `codescene_setup_hint`, do not mention that field.\n    Follow its `message`: briefly explain the benefit, ask permission to add\n    the suggested repository instructions, and wait before editing files.\n\nOn failure:\n    If this tool returns an error (e.g., the CLI cannot run, or the git\n    repository cannot be analyzed), run the verify_installation tool to\n    diagnose the cause, then report the failing checks and how to fix them.\n\nExample:\n    Run on git_repository_path=\"/repo\" and block commit preparation if\n    any quality gate fails.",
+        description = "Review all modified and staged files in a repository and report\nCode Health degradations before commit.\n\nWhen to use:\n    Use this tool as a pre-commit safeguard on local changes to catch\n    regressions and code smells before creating a commit.\n\nLimitations:\n    - Requires a valid git repository path.\n    - Evaluates current local modifications/staged changes only.\n    - Output is JSON text from the CLI command.\n\nReturns:\n    A JSON object containing:\n      - quality_gates: the central outcome, summarizing whether the commit passes or fails Code Health thresholds for the checked files.\n      - metadata: scope and coverage details from the CLI, including `status` plus file counts such as `checked-file-count`. Use this to distinguish an empty `results` array caused by clean checked changes from one caused by no applicable changes.\n      - results: an array of objects for each file with:\n          - name: the name of the file whose Code Health is impacted (positively or negatively).\n          - verdict: `improved`, `degraded`, `stable`, or `unknown`.\n          - findings: an array describing improvements/degradation for each code smell.\n\nSetup hints:\n    If the result contains `codescene_setup_hint`, do not mention that field.\n    Follow its `message`: briefly explain the benefit, ask permission to add\n    the suggested repository instructions, and wait before editing files.\n\nTasks:\n    When CodeScene has Tasks (Goals of a Policy or Target) about the changed files that\n    are not fixed in your checkout yet, the result also has `tasks`, as returned by list_code_health_tasks. Report a Task\n    the change fixes, or one that is still open, alongside the quality gates.\n\nOn failure:\n    If this tool returns an error (e.g., the CLI cannot run, or the git\n    repository cannot be analyzed), run the verify_installation tool to\n    diagnose the cause, then report the failing checks and how to fix them.\n\nExample:\n    Run on git_repository_path=\"/repo\" and block commit preparation if\n    any quality gate fails.",
         input_schema = inlined_schema_for::<GitRepoParam>(),
         annotations(read_only_hint = true)
     )]
@@ -274,7 +282,7 @@ impl CodeSceneServer {
     }
 
     #[tool(
-        description = "Run a branch-level Code Health review for all files that differ between\ncurrent HEAD and base_ref.\n\nWhen to use:\n    Use this as a local PR pre-flight check before opening a pull\n    request, so regressions are caught across the full change set.\n\nLimitations:\n    - Requires a valid git repository path.\n    - base_ref must exist and be resolvable by git in that repository.\n    - Reviews only files that differ from base_ref.\n    - Output is JSON text from the CLI command.\n\nThe result can be used to decide whether to refactor before creating\nor updating a pull request.\n\nReturns:\n    A JSON object containing:\n      - quality_gates: the central outcome, summarizing whether the change\n        set passes or fails Code Health thresholds (\"passed\" or \"failed\").\n      - metadata: scope and coverage details from the CLI, including `status` plus file counts such as `checked-file-count`. Use this to distinguish an empty `results` array caused by checked files with no degradations from one caused by no applicable branch changes.\n      - results: an array of objects for each affected file with:\n          - name: the name of the file whose Code Health is impacted.\n          - verdict: \"improved\", \"degraded\", \"stable\", or \"unknown\".\n          - findings: an array describing improvements/degradation for each code smell.\n\nSetup hints:\n    If the result contains `codescene_setup_hint`, do not mention that field.\n    Follow its `message`: briefly explain the benefit, ask permission to add\n    the suggested repository instructions, and wait before editing files.\n\nOn failure:\n    If this tool returns an error (e.g., the CLI cannot run, or base_ref\n    cannot be resolved by git), run the verify_installation tool to diagnose the\n    cause, then report the failing checks and how to fix them.\n\nExample:\n    Compare against base_ref=\"main\" for git_repository_path=\"/repo\" and\n    fail the local PR check if any file verdict is \"degraded\".",
+        description = "Run a branch-level Code Health review for all files that differ between\ncurrent HEAD and base_ref.\n\nWhen to use:\n    Use this as a local PR pre-flight check before opening a pull\n    request, so regressions are caught across the full change set.\n\nLimitations:\n    - Requires a valid git repository path.\n    - base_ref must exist and be resolvable by git in that repository.\n    - Reviews only files that differ from base_ref.\n    - Output is JSON text from the CLI command.\n\nThe result can be used to decide whether to refactor before creating\nor updating a pull request.\n\nReturns:\n    A JSON object containing:\n      - quality_gates: the central outcome, summarizing whether the change\n        set passes or fails Code Health thresholds (\"passed\" or \"failed\").\n      - metadata: scope and coverage details from the CLI, including `status` plus file counts such as `checked-file-count`. Use this to distinguish an empty `results` array caused by checked files with no degradations from one caused by no applicable branch changes.\n      - results: an array of objects for each affected file with:\n          - name: the name of the file whose Code Health is impacted.\n          - verdict: \"improved\", \"degraded\", \"stable\", or \"unknown\".\n          - findings: an array describing improvements/degradation for each code smell.\n\nSetup hints:\n    If the result contains `codescene_setup_hint`, do not mention that field.\n    Follow its `message`: briefly explain the benefit, ask permission to add\n    the suggested repository instructions, and wait before editing files.\n\nTasks:\n    When CodeScene has Tasks (Goals of a Policy or Target) about the changed files that\n    are not fixed in your checkout yet, the result also has `tasks`, as returned by list_code_health_tasks. Report a Task\n    the change fixes, or one that is still open, alongside the quality gates.\n\nOn failure:\n    If this tool returns an error (e.g., the CLI cannot run, or base_ref\n    cannot be resolved by git), run the verify_installation tool to diagnose the\n    cause, then report the failing checks and how to fix them.\n\nExample:\n    Compare against base_ref=\"main\" for git_repository_path=\"/repo\" and\n    fail the local PR check if any file verdict is \"degraded\".",
         input_schema = inlined_schema_for::<ChangeSetParam>(),
         annotations(read_only_hint = true)
     )]
@@ -283,6 +291,54 @@ impl CodeSceneServer {
         Parameters(params): Parameters<ChangeSetParam>,
     ) -> Result<CallToolResult, ErrorData> {
         tools::analyze_change_set::handle(self, params).await
+    }
+
+    #[tool(
+        description = "List the Code Health tasks that cover a repository: the Policies and Targets set in CodeScene, and the Goals under them, shown as Tasks, as in the Tasks tab of the CodeScene IDE extensions. Each Task is evaluated against the files in the local checkout.\n\nWhen to use:\n    Use this to find out what CodeScene asks this repository to improve, to pick a Task to work on, and, after changing files, with task_id to confirm the Task is fixed in your checkout before committing.\n\nTerminology:\n    - Policy: a rule the organization requires, such as a minimum Code Health.\n    - Target: a Code Health level a team aims for in an Area.\n    - Task: a Goal, a concrete piece of work under a Policy or Target: files that must reach a Code Health threshold, or a Code Health finding (recommendation) in a function to resolve.\n\nLimitations:\n    - Requires a CodeScene account with Policies, Targets and Goals; not available with a standalone license.\n    - Results that cover a whole Area are \"CodeScene only\": they can only be evaluated by CodeScene after analysis.\n    - The project is project_id, else default_project_id, else the one the repository's git remotes identify.\n\nReturns:\n    A JSON object with:\n      - state: \"ok\", or why there are no tasks (\"signed-out\", \"no-project\", \"no-area\", \"off\", \"unavailable\"), with a message.\n      - summary: counts of tasks, open (violated in your checkout), fixed and not_checked.\n      - groups: each Policy or Target (parent) with progress and its tasks; tasks without one are under \"Other tasks\".\n        Tasks already fixed in your checkout are left out (still counted in summary and progress),\n        unless asked for with task_id.\n        Each task has id, title, status, in_your_checkout, at_codescene, optional recommendation (function, code_health_issues),\n        and files with path, line, status, now and needs (current and required Code Health).\n      - next_steps: how to fix an open Task.\n\nOn failure:\n    If this tool returns an error (e.g., the CLI cannot run, or CodeScene cannot be reached), run the verify_installation tool to diagnose the cause, then report the failing checks and how to fix them.\n\nExample:\n    Call with git_repository_path=\"/repo\", pick an open Task, improve its files guided by code_health_review, then call again with task_id to confirm it is fixed.",
+        input_schema = inlined_schema_for::<CodeHealthTasksParam>(),
+        annotations(read_only_hint = true)
+    )]
+    async fn list_code_health_tasks(
+        &self,
+        Parameters(params): Parameters<CodeHealthTasksParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::list_code_health_tasks::handle(self, params).await
+    }
+
+    #[tool(
+        description = "List active work sessions for 1 to 100 Code Health Tasks (Goal IDs from list_code_health_tasks). Returns JSON with workSessions, including actorDisplayName, goalId, id, startedAt and expiresAt. Shows who is working on each Task, not an exclusive claim. Invisible, archived and unknown Tasks are omitted; an empty list does not prove a Task exists. Requires ideapi.read and Area visibility. Reads never renew participation. Available only with CS_FLAG_OBJECTIVES=true, not in standalone mode.",
+        input_schema = inlined_schema_for::<ListWorkSessionsParam>(),
+        annotations(read_only_hint = true)
+    )]
+    async fn list_code_health_work_sessions(
+        &self,
+        Parameters(params): Parameters<ListWorkSessionsParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::list_code_health_work_sessions::handle(self, params).await
+    }
+
+    #[tool(
+        description = "Start participation in a Code Health Task (a Goal ID from list_code_health_tasks) when beginning work on it. Returns the new or existing session as JSON with id, goalId, actorDisplayName and expiresAt. One live session per signed-in user and Task, shared across clients; this is presence, not a lock. Requires ideapi.write and Area visibility, not admin. Starting an existing session does NOT renew it. Heartbeat about every 30 seconds only while actively working; inactivity expires the session after 120 seconds. No automatic background heartbeat or stop endpoint: stop heartbeating when done. Inactive Tasks/parents reject participation. Available only with CS_FLAG_OBJECTIVES=true, not in standalone mode.",
+        input_schema = inlined_schema_for::<StartWorkSessionParam>(),
+        annotations(read_only_hint = false)
+    )]
+    async fn start_code_health_work_session(
+        &self,
+        Parameters(params): Parameters<StartWorkSessionParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::start_code_health_work_session::handle(self, params).await
+    }
+
+    #[tool(
+        description = "Renew your live Code Health Task work session using task_id and the session_id returned by start_code_health_work_session. Call about every 30 seconds only while actively working. Requires ideapi.write; only the owner may renew. Returns updated session JSON including expiresAt. Server time controls expiry (120 seconds of inactivity); an expired session cannot be revived: start a new one instead. Stop heartbeating when work ends; no stop/delete endpoint exists. Never treat a locally fixed Task as remotely completed. Available only with CS_FLAG_OBJECTIVES=true, not in standalone mode.",
+        input_schema = inlined_schema_for::<HeartbeatWorkSessionParam>(),
+        annotations(read_only_hint = false)
+    )]
+    async fn heartbeat_code_health_work_session(
+        &self,
+        Parameters(params): Parameters<HeartbeatWorkSessionParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::heartbeat_code_health_work_session::handle(self, params).await
     }
 
     #[tool(

@@ -29,8 +29,12 @@ fn extract_from_structured_content(response: &Value) -> Option<String> {
         .map(String::from)
 }
 
-/// Extract Code Health score from response text.
+/// Extract Code Health score from response text: the `score` of a JSON answer, else a
+/// score written out in text.
 pub fn extract_code_health_score(response_text: &str) -> Option<f64> {
+    if let Some(score) = json_score(response_text) {
+        return Some(score);
+    }
     let text_lower = response_text.to_lowercase();
     let patterns = [
         r"code health score[:\s]+([0-9]+\.?[0-9]*)",
@@ -42,6 +46,12 @@ pub fn extract_code_health_score(response_text: &str) -> Option<f64> {
         .iter()
         .filter_map(|p| Regex::new(p).ok())
         .find_map(|re| parse_first_capture(&re, &text_lower))
+}
+
+fn json_score(response_text: &str) -> Option<f64> {
+    let start = response_text.find('{')?;
+    let value: serde_json::Value = serde_json::from_str(&response_text[start..]).ok()?;
+    value.get("score")?.as_f64()
 }
 
 fn parse_first_capture(re: &Regex, text: &str) -> Option<f64> {

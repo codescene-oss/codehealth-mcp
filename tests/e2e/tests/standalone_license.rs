@@ -20,6 +20,10 @@ const API_TOOLS: &[&str] = &[
     "list_technical_debt_goals_for_project_file",
     "list_technical_debt_hotspots_for_project",
     "list_technical_debt_hotspots_for_project_file",
+    "list_code_health_tasks",
+    "list_code_health_work_sessions",
+    "start_code_health_work_session",
+    "heartbeat_code_health_work_session",
     "code_ownership_for_path",
 ];
 
@@ -52,6 +56,7 @@ fn get_tool_names_with_token(
             "CS_ACCESS_TOKEN".to_string(),
             token.to_string(),
         )))
+        .chain(std::iter::once(("CS_FLAG_OBJECTIVES".to_string(), "true".to_string())))
         .collect();
 
     let mut client = make_client(command, &env, cwd);

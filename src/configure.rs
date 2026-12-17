@@ -14,7 +14,7 @@ pub fn get_single(key: &str, data: &ConfigData, is_standalone: bool) -> String {
 
     let mut result = format_option_json(option, data);
     if option.key == "enabled_tools" {
-        result["available_tools"] = json!(config::CONFIGURABLE_TOOL_NAMES);
+        result["available_tools"] = json!(config::configurable_tool_names());
     }
     serde_json::to_string(&result).unwrap_or_default()
 }
@@ -192,7 +192,7 @@ fn unknown_tool_names_warning(option: &config::ConfigOption, value: &str) -> Opt
     Some(format!(
         "Unrecognized tool name(s): {}. Valid names: {}",
         unknown.join(", "),
-        config::CONFIGURABLE_TOOL_NAMES.join(", "),
+        config::configurable_tool_names().join(", "),
     ))
 }
 

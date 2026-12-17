@@ -201,8 +201,18 @@ pub const CONFIGURABLE_TOOL_NAMES: &[&str] = &[
     "list_technical_debt_goals_for_project_file",
     "list_technical_debt_hotspots_for_project",
     "list_technical_debt_hotspots_for_project_file",
+    "list_code_health_tasks",
+    "list_code_health_work_sessions",
+    "start_code_health_work_session",
+    "heartbeat_code_health_work_session",
     "code_ownership_for_path",
 ];
+
+pub fn configurable_tool_names() -> Vec<&'static str> {
+    CONFIGURABLE_TOOL_NAMES.iter().copied().filter(|name| {
+        crate::objectives_feature::enabled() || !crate::objectives_feature::TOOLS.contains(name)
+    }).collect()
+}
 
 pub fn find_option(key: &str) -> Option<&'static ConfigOption> {
     OPTIONS

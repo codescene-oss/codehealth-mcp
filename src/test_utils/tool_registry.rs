@@ -17,7 +17,7 @@ fn api_only_tools_has_expected_entries() {
     ]
     .iter()
     .all(|tool| API_ONLY_TOOLS.contains(tool)));
-    assert_eq!(API_ONLY_TOOLS.len(), 7);
+    assert_eq!(API_ONLY_TOOLS.len(), 11);
 }
 
 #[test]
@@ -186,6 +186,8 @@ const READ_ONLY_TOOLS: &[&str] = &[
     "list_technical_debt_goals_for_project_file",
     "list_technical_debt_hotspots_for_project",
     "list_technical_debt_hotspots_for_project_file",
+    "list_code_health_tasks",
+    "list_code_health_work_sessions",
     "code_ownership_for_path",
     "get_config",
     "list_skills",
@@ -194,6 +196,8 @@ const READ_ONLY_TOOLS: &[&str] = &[
 ];
 
 const MUTATING_TOOLS: &[&str] = &[
+    "start_code_health_work_session",
+    "heartbeat_code_health_work_session",
     "rules_config_set_rule",
     "rules_config_set_threshold",
     "set_config",
@@ -278,6 +282,51 @@ fn enabled_tools_unset_keeps_all_tools() {
     assert_tool_count_and_config(&names, 28);
     assert!(names.contains(&"code_health_review".to_string()));
     assert!(names.contains(&"show_mcp_usage_overview".to_string()));
+}
+
+#[test]
+fn objectives_are_hidden_by_default_even_when_allowlisted() {
+    let _guard = config::lock_test_env();
+    let server = make_server_with_enabled_tools(false, &crate::objectives_feature::TOOLS.join(","));
+    let names = tool_names(&server);
+    for tool in crate::objectives_feature::TOOLS {
+        assert!(!names.iter().any(|name| name == tool), "{tool}");
+    }
+    let server = make_server(false);
+    for tool in server.tool_router.list_all() {
+        let description = tool.description.as_deref().unwrap_or_default();
+        assert!(!description.contains("list_code_health_tasks"), "{}", tool.name);
+        assert!(!description.contains("Tasks:"), "{}", tool.name);
+    }
+    assert!(!config::configurable_tool_names().contains(&"list_code_health_tasks"));
+}
+
+#[test]
+fn objectives_flag_enables_tools_and_descriptions_but_not_in_standalone() {
+    let _guard = config::lock_test_env();
+    std::env::set_var("CS_FLAG_OBJECTIVES", "true");
+    let server = make_server(false);
+    let names = tool_names(&server);
+    for tool in crate::objectives_feature::TOOLS {
+        assert!(names.iter().any(|name| name == tool), "{tool}");
+    }
+    let score = &server.tool_router.map["code_health_score"].attr;
+    assert!(score.description.as_deref().unwrap().contains("A JSON object"));
+    assert!(score.description.as_deref().unwrap().contains("Tasks:"));
+    let standalone = make_server(true);
+    assert!(!standalone.objectives_enabled);
+    for tool in crate::objectives_feature::TOOLS {
+        assert!(!standalone.tool_router.map.contains_key(*tool), "{tool}");
+    }
+}
+
+#[test]
+fn objectives_respect_enabled_tools_after_opt_in() {
+    let _guard = config::lock_test_env();
+    std::env::set_var("CS_FLAG_OBJECTIVES", "true");
+    let server = make_server_with_enabled_tools(false, "list_code_health_tasks");
+    assert!(server.tool_router.map.contains_key("list_code_health_tasks"));
+    assert!(!server.tool_router.map.contains_key("start_code_health_work_session"));
 }
 
 #[test]

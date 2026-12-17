@@ -40,6 +40,26 @@ Environment variables set by your MCP client always take precedence over values 
 
 
 
+## Experimental objectives flag (environment only)
+
+Set `CS_FLAG_OBJECTIVES=true` or `CS_FLAG_OBJECTIVES=1` in the MCP server's
+environment to enable Policies, Targets, Tasks and work sessions. It is **off by
+default**; all other values leave it disabled. Restart the MCP server after
+changing the flag. This is not a persisted `set_config` option.
+
+When off, the new tools are absent from discovery and cannot be called, server
+instructions and tool descriptions omit them, and reviews/deltas make no
+objectives requests. `code_health_score` keeps its legacy text response. When on
+in API-connected mode, it returns JSON and the analysis tools may include open
+`tasks`. Standalone mode never enables objectives, and `enabled_tools` cannot
+bypass the flag. See [Tools](tools.md#work-sessions) for participation semantics.
+
+```json
+"env": {
+  "CS_FLAG_OBJECTIVES": "true"
+}
+```
+
 ## `debug`
 
 |                          |                                  |
@@ -481,10 +501,19 @@ Changes to this setting require a server restart to take effect.
 | `list_technical_debt_goals_for_project_file`    | Technical debt goals for a specific file      |
 | `list_technical_debt_hotspots_for_project`      | Technical debt hotspots for a project         |
 | `list_technical_debt_hotspots_for_project_file` | Technical debt hotspots for a specific file   |
+| `list_code_health_tasks`                        | Policies, Targets and Tasks of a repository   |
+| `list_code_health_work_sessions`               | Active participation in Tasks (experimental) |
+| `start_code_health_work_session`               | Start Task participation (experimental)      |
+| `heartbeat_code_health_work_session`           | Renew Task participation (experimental)      |
 | `code_ownership_for_path`                       | Code ownership lookup for a file or directory |
 
 
 In standalone mode, the API tools are automatically removed regardless of the `enabled_tools` setting.
+
+`list_code_health_tasks` and all three work-session tools additionally require
+`CS_FLAG_OBJECTIVES=true`. An `enabled_tools` allowlist cannot enable them on its
+own; when the flag is off, they are also omitted from `get_config`'s available
+tool names.
 
 ### Examples
 

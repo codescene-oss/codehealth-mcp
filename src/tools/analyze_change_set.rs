@@ -7,6 +7,7 @@ use crate::analytics_attribution::AnalyticsContext;
 use crate::delta;
 use crate::docker;
 use crate::event_properties;
+use crate::objectives;
 use crate::tools::common::{run_delta, tool_error};
 use crate::tools::validation::CliCheck;
 use crate::tools::ChangeSetParam;
@@ -49,6 +50,13 @@ pub(crate) async fn handle(
                 &result_str,
             );
             server.track_with_context("analyze-change-set", props, analytics_context);
+            let result_str = objectives::delta_with_tasks(
+                server,
+                rp,
+                &params.base_ref,
+                &parsed,
+            )
+            .await;
             let text = server.maybe_version_warning(&result_str).await;
             Ok(CallToolResult::success(vec![Content::text(text)]))
         }
