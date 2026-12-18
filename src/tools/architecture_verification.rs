@@ -272,48 +272,4 @@ async fn present(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::http::{tests::MockHttpClient, HttpResponse};
-    use crate::tests::{assert_token_error, clear_token, make_server};
-
-    #[tokio::test]
-    async fn verification_requires_authentication() {
-        let _guard = clear_token();
-        let params = serde_json::from_value(json!({"project_id":42})).unwrap();
-        let result = verification(&make_server(false), params).await.unwrap();
-        assert_token_error(&result);
-    }
-
-    #[tokio::test]
-    async fn routes_cloud_verification_to_the_web_host() {
-        let client = MockHttpClient::new(vec![HttpResponse::ok("{}")]);
-        let credential = crate::auth::AuthCredential::OAuth {
-            access_token: "test-token".into(),
-            onprem_url: None,
-        };
-        let endpoint = Analysis {
-            project_id: 42,
-            analysis_id: 9,
-        }
-        .endpoint(Operation::Adl);
-        query_reborn_api(&endpoint, &[], &client, &credential)
-            .await
-            .unwrap();
-        let requests = client.captured_requests.lock().unwrap();
-        assert_eq!(requests[0].url, "https://codescene.io/api/projects/42/analyses/9/experimental/architecture-verification/adl");
-        assert_eq!(requests[0].headers["Authorization"], "Bearer test-token");
-    }
-
-    #[test]
-    fn distinguishes_older_folder_responses_from_generated_graphs() {
-        let query = scope_query(Some("physical:root".into()));
-        let generated = json!({"mode":"generated","scope":{"id":"root"}});
-        let repository = json!({"mode":"repository","scope":{"id":"e1"}});
-        assert_eq!(
-            check_folder_view(&query, generated.clone()).unwrap(),
-            generated
-        );
-        assert!(check_folder_view(&query, repository).is_err());
-    }
-}
+mod tests;

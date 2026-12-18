@@ -111,4 +111,52 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn labels_observed_dependency_statuses_and_cycles() {
+        for (status, cycle, connection) in [
+            ("allowed", false, "-->"),
+            ("allowed", true, "-->|cycle|"),
+            ("violation", false, "-->|violation|"),
+            ("violation", true, "-->|violation, cycle|"),
+            ("undeclared", false, "-. undeclared .->"),
+            ("undeclared", true, "-. undeclared, cycle .->"),
+        ] {
+            let data = json!({
+                "elements": [{"id":"a","label":"src/app"}, {"id":"b","label":"lib"}],
+                "edges": [{"source-id":"a","target-id":"b","status":status,"in-cycle?":cycle}],
+            });
+            let diagram = render(&data).unwrap();
+            assert!(
+                diagram.contains(&format!("  n0 {connection} n1\n")),
+                "{diagram}"
+            );
+        }
+    }
+
+    #[test]
+    fn shows_missing_dependencies_between_visible_elements_only() {
+        let data = json!({
+            "elements": [{"id":"a","label":"app"}, {"id":"b","label":"lib"}],
+            "expected-missing": [
+                {"source-id":"a","target-id":"not-in-scope"},
+                {"source-id":"a","target-id":"b"}
+            ],
+        });
+        assert_eq!(
+            render(&data).unwrap(),
+            concat!(
+                "flowchart LR\n",
+                "  n0[\"app\"]\n",
+                "  n1[\"lib\"]\n",
+                "  n0 -. expected but missing .-> n1\n",
+            )
+        );
+    }
+
+    #[test]
+    fn reports_malformed_graph_data() {
+        let error = render(&json!({"elements":[{"id":"a"}]})).unwrap_err();
+        assert!(error.to_string().contains("Invalid architecture graph"));
+    }
 }
