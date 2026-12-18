@@ -56,7 +56,8 @@ fn expected_annotations() -> HashMap<&'static str, bool> {
 }
 
 pub fn test_tool_read_only_annotations() {
-    let (command, env, repo_dir, _tmp) = setup();
+    let (command, mut env, repo_dir, _tmp) = setup();
+    env.push(("CS_FLAG_ARCH_VERIF".into(), "true".into()));
     let mut client = make_client(&command, &env, &repo_dir);
     assert!(client.start(), "Server should start");
     client.initialize().expect("Initialize should succeed");

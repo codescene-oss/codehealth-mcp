@@ -18,6 +18,7 @@ fn with_api(test: impl FnOnce(&mut MCPClient)) {
     let api = FakeHttpsServer::start(tmp.path(), respond);
     let mut env: std::collections::HashMap<_, _> = env.into_iter().collect();
     env.extend([
+        ("CS_FLAG_ARCH_VERIF".into(), "true".into()),
         ("CS_ACCESS_TOKEN".into(), "architecture-test-token".into()),
         ("CS_ONPREM_URL".into(), api.url()),
         ("CS_DISABLE_TRACKING".into(), "1".into()),
@@ -32,6 +33,46 @@ fn with_api(test: impl FnOnce(&mut MCPClient)) {
     client.initialize().expect("initialize MCP");
     test(&mut client);
     api.shutdown();
+}
+
+pub fn test_architecture_verification_requires_opt_in() {
+    let (command, env, repo, _tmp) = setup();
+    for flag in [None, Some("false")] {
+        let mut env = env.clone();
+        env.push((
+            "CS_ENABLED_TOOLS".into(),
+            [GRAPH, ADL, EVIDENCE, HISTORY, SPEC].join(","),
+        ));
+        env.extend(flag.map(|value| ("CS_FLAG_ARCH_VERIF".into(), value.into())));
+        let mut client = make_client(&command, &env, &repo);
+        assert!(client.start());
+        client.initialize().expect("initialize MCP");
+
+        let listing = client
+            .send_request("tools/list", json!({}), TIMEOUT)
+            .unwrap();
+        let tools = listing["result"]["tools"].as_array().unwrap();
+        for name in [GRAPH, ADL, EVIDENCE, HISTORY, SPEC] {
+            assert!(
+                !tools.iter().any(|tool| tool["name"] == name),
+                "{name} listed with {flag:?}"
+            );
+            let response = tool(&mut client, name, json!({"project_id":42}));
+            assert!(
+                response.get("error").is_some() || response["result"]["isError"] == true,
+                "{name}: {response}"
+            );
+        }
+
+        let config = tool(&mut client, "get_config", json!({"key":"enabled_tools"}));
+        let settings: Value = serde_json::from_str(&extract_result_text(&config)).unwrap();
+        let available = settings["available_tools"].as_array().unwrap();
+        assert!(!available
+            .iter()
+            .any(|name| [GRAPH, ADL, EVIDENCE, HISTORY, SPEC]
+                .iter()
+                .any(|tool| name == *tool)));
+    }
 }
 
 fn respond(request: &CapturedRequest) -> (u16, String) {

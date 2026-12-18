@@ -113,7 +113,7 @@ pub const OPTIONS: &[ConfigOption] = &[
     ConfigOption {
         key: "enabled_tools",
         env_var: "CS_ENABLED_TOOLS",
-        description: "Comma-separated allowlist of tool names to enable (unset = all enabled). Requires restart.",
+        description: "Comma-separated allowlist of tool names to enable (unset = all available tools). Requires restart.",
         sensitive: false,
         hidden: false,
         api_only: false,

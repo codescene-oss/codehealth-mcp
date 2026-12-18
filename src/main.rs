@@ -193,6 +193,8 @@ impl CodeSceneServer {
         let mut router = Self::tool_router();
         if deps.is_standalone {
             tool_filters::remove_standalone_tools(&mut router);
+        } else if !tool_filters::architecture_verification_enabled() {
+            tool_filters::remove_architecture_verification_tools(&mut router);
         }
         if environment::is_docker() {
             remove_docker_unsupported_tools(&mut router);

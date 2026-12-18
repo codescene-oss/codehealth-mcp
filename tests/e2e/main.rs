@@ -159,6 +159,7 @@ e2e_tests!(core_tools {
 
 // --- Architecture Verification ---
 e2e_tests!(architecture_verification {
+    test_architecture_verification_requires_opt_in,
     test_architecture_verification_diagrams,
     test_architecture_verification_adl_and_details,
     test_architecture_verification_reports_api_errors,

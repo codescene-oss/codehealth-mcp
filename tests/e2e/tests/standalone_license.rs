@@ -53,10 +53,10 @@ fn get_tool_names_with_token(
         .iter()
         .filter(|(k, _)| k != "CS_ACCESS_TOKEN")
         .cloned()
-        .chain(std::iter::once((
-            "CS_ACCESS_TOKEN".to_string(),
-            token.to_string(),
-        )))
+        .chain([
+            ("CS_ACCESS_TOKEN".to_string(), token.to_string()),
+            ("CS_FLAG_ARCH_VERIF".to_string(), "true".to_string()),
+        ])
         .collect();
 
     let mut client = make_client(command, &env, cwd);

@@ -17,7 +17,7 @@ fn api_only_tools_has_expected_entries() {
     ]
     .iter()
     .all(|tool| API_ONLY_TOOLS.contains(tool)));
-    assert_eq!(API_ONLY_TOOLS.len(), 12);
+    assert_eq!(API_ONLY_TOOLS.len(), 7);
 }
 
 #[test]
@@ -280,7 +280,11 @@ fn enabled_tools_unset_keeps_all_tools() {
     std::env::remove_var("CS_ENABLED_TOOLS");
     let server = make_server(false);
     let names = tool_names(&server);
-    assert_tool_count_and_config(&names, READ_ONLY_TOOLS.len() + MUTATING_TOOLS.len());
+    let architecture_tools = crate::tool_filters::ARCHITECTURE_VERIFICATION_TOOLS.len();
+    assert_tool_count_and_config(
+        &names,
+        READ_ONLY_TOOLS.len() + MUTATING_TOOLS.len() - architecture_tools,
+    );
     assert!(names.contains(&"code_health_review".to_string()));
     assert!(names.contains(&"show_mcp_usage_overview".to_string()));
 }
