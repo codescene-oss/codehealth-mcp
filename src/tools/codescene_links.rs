@@ -11,7 +11,7 @@
 ///
 /// On-prem: `{web_root}/{project_id}/analyses/{analysis_id}`
 /// Cloud:   `https://codescene.io/projects/{project_id}/jobs/{analysis_id}/results`
-fn analysis_base(project_id: i64, analysis_id: i64, web_root: Option<&str>) -> String {
+pub(super) fn analysis_base(project_id: i64, analysis_id: i64, web_root: Option<&str>) -> String {
     match web_root.map(|base| base.trim_end_matches('/').to_string()) {
         Some(base) => format!("{base}/{project_id}/analyses/{analysis_id}"),
         None => format!("https://codescene.io/projects/{project_id}/jobs/{analysis_id}/results"),

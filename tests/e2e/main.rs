@@ -157,6 +157,13 @@ e2e_tests!(core_tools {
     test_verify_non_repo_fails_git_check,
 });
 
+// --- Architecture Verification ---
+e2e_tests!(architecture_verification {
+    test_architecture_verification_diagrams,
+    test_architecture_verification_adl_and_details,
+    test_architecture_verification_reports_api_errors,
+});
+
 e2e_tests!(pre_commit_code_health_safeguard {
     test_pre_commit_reports_no_issues_found_for_clean_staged_changes => test_reports_no_issues_found_for_clean_staged_changes,
     test_pre_commit_reports_no_files_modified_for_empty_staging_area => test_reports_no_files_modified_for_empty_staging_area,

@@ -477,6 +477,11 @@ Changes to this setting require a server restart to take effect.
 | Tool name                                       | Description                                   |
 | ----------------------------------------------- | --------------------------------------------- |
 | `select_project`                                | List and select CodeScene projects            |
+| `get_architecture_verification`                 | Get Architecture Verification data and Mermaid |
+| `generate_architecture_adl`                     | Generate or read ADL text                    |
+| `get_architecture_edge_evidence`                | Get references behind an architecture edge   |
+| `get_architecture_verification_history`          | Compare architecture violations across analyses |
+| `get_architecture_adl_spec`                     | Read the ADL specification                   |
 | `list_technical_debt_goals_for_project`         | Technical debt goals for a project            |
 | `list_technical_debt_goals_for_project_file`    | Technical debt goals for a specific file      |
 | `list_technical_debt_hotspots_for_project`      | Technical debt hotspots for a project         |

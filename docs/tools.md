@@ -91,6 +91,20 @@ These tools connect to the CodeScene API to provide project-level analysis data.
 
 List all projects for an organization for selection by the user. Use before other project-scoped tools so the user can pick the project context explicitly. If `default_project_id` is configured, the server returns that project and selection is locked.
 
+### Architecture Verification (experimental)
+
+These tools use the same API as the CodeScene Architecture Verification page. The instance must support the endpoints, the `architecture-verification` feature flag must be enabled, and diagram, ADL generation, and evidence calls need an analysis run with the flag enabled.
+
+| Tool | What it returns |
+|------|-----------------|
+| `get_architecture_verification` | A scoped Mermaid diagram and the verification data: elements, dependencies, rules, violations, findings, and suggestions. Set `view: "folder"` to start at the folder structure. By default, the tool uses the repository ADL if present, or the generated architecture otherwise. |
+| `generate_architecture_adl` | ADL text in `data.adl`. Pass IDs from `data.suggested-rules` as `include_suggestions` to add those assertions to generated ADL. If the analysis already has repository ADL, returns that text. |
+| `get_architecture_edge_evidence` | Source references behind an observed edge. Pass the diagram's `data.scope.id` as `scope`, and the edge's `source-id` and `target-id` as `source` and `target`. |
+| `get_architecture_verification_history` | New and resolved violations relative to the project's previous verified analysis. Requires a stored verification summary. |
+| `get_architecture_adl_spec` | The ADL versions and constructs supported by the instance. |
+
+Pass a `project_id` to start with the latest analysis. Use the returned `analysis_id` in follow-up calls to keep using that analysis. To drill down, pass a drillable element's `scope-id` (or its `id` if it has no `scope-id`) as `scope`. The MCP client can render the `mermaid` string directly. Generating ADL is read-only; the diagram's `data.suggested-file` is the recommended path if you choose to add it to the repository.
+
 ### `list_technical_debt_hotspots_for_project`
 
 **Availability:** CodeScene Core users (cloud or on-prem)
@@ -234,6 +248,7 @@ In VS Code Copilot Chat, invoke them from the slash-command / prompt picker (`mc
 | `rules_config_set_rule` | All Users |
 | `rules_config_set_threshold` | All Users |
 | `select_project` | CodeScene Core users (cloud or on-prem) |
+| Architecture Verification tools | CodeScene Core users with the experimental feature enabled |
 | `list_technical_debt_hotspots_for_project` | CodeScene Core users (cloud or on-prem) |
 | `list_technical_debt_hotspots_for_project_file` | CodeScene Core users (cloud or on-prem) |
 | `list_technical_debt_goals_for_project` | CodeScene Core users (cloud or on-prem) |

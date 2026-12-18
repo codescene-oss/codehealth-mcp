@@ -2,6 +2,7 @@ use rmcp::schemars;
 use serde::Deserialize;
 
 pub mod analyze_change_set;
+pub mod architecture_verification;
 pub mod code_health_refactoring_business_case;
 pub mod code_health_review;
 pub mod code_health_score;

@@ -6,6 +6,11 @@ use crate::CodeSceneServer;
 pub(crate) const API_ONLY_TOOLS: &[&str] = &[
     "show_mcp_usage_overview",
     "select_project",
+    "get_architecture_verification",
+    "generate_architecture_adl",
+    "get_architecture_edge_evidence",
+    "get_architecture_verification_history",
+    "get_architecture_adl_spec",
     "list_technical_debt_goals_for_project",
     "list_technical_debt_goals_for_project_file",
     "list_technical_debt_hotspots_for_project",
