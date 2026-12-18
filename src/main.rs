@@ -86,6 +86,9 @@ use crate::cli::CliRunner;
 use crate::config::ConfigData;
 use crate::http::HttpClient;
 use crate::repository_projects::RepositoryProjectsCache;
+use crate::tools::architecture_verification::{
+    AdlParam, AnalysisParam, EvidenceParam, VerificationParam,
+};
 use crate::tools::validation::Validator;
 use crate::tools::{
     BusinessCaseParam, ChangeSetParam, CodeHealthTasksParam, DownloadSkillParam, FilePathParam,
@@ -197,6 +200,8 @@ impl CodeSceneServer {
         objectives_feature::configure(&mut router, objectives_enabled);
         if deps.is_standalone {
             tool_filters::remove_standalone_tools(&mut router);
+        } else if !tool_filters::architecture_verification_enabled() {
+            tool_filters::remove_architecture_verification_tools(&mut router);
         }
         if environment::is_docker() {
             remove_docker_unsupported_tools(&mut router);
@@ -407,6 +412,66 @@ impl CodeSceneServer {
     )]
     async fn select_project(&self) -> Result<CallToolResult, ErrorData> {
         tools::select_project::handle(self).await
+    }
+
+    #[tool(
+        description = "Get a CodeScene Architecture Verification diagram and its data for one scope. Returns Mermaid (render it in the client), plus the scope, components, dependencies, rules, violations, findings, and suggestions. Set view to folder to start at the folder structure; the default shows the ADL architecture when present, otherwise the generated architecture. To drill down, pass a drillable element's scope-id if present, otherwise its id. Reuse the returned analysis_id for follow-up calls. Requires the experimental architecture-verification feature flag and an analysis with architecture data.",
+        input_schema = inlined_schema_for::<VerificationParam>(),
+        annotations(read_only_hint = true)
+    )]
+    async fn get_architecture_verification(
+        &self,
+        Parameters(params): Parameters<VerificationParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::architecture_verification::verification(self, params).await
+    }
+
+    #[tool(
+        description = "Generate Architecture Description Language (ADL) text from a scope of the analyzed architecture. For an analysis with repository ADL, returns the existing rules instead. Pass suggestion IDs from get_architecture_verification to include those rules in generated ADL. Returns data.adl; use the diagram response's suggested-file for the recommended destination. Read-only: does not save or apply ADL. Requires experimental Architecture Verification.",
+        input_schema = inlined_schema_for::<AdlParam>(),
+        annotations(read_only_hint = true)
+    )]
+    async fn generate_architecture_adl(
+        &self,
+        Parameters(params): Parameters<AdlParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::architecture_verification::adl(self, params).await
+    }
+
+    #[tool(
+        description = "Get the code references behind an observed Architecture Verification dependency. Pass source-id and target-id as source and target from the diagram's edge, with the same scope.id and analysis_id. Returns groups of references and whether the results were truncated. Requires experimental Architecture Verification.",
+        input_schema = inlined_schema_for::<EvidenceParam>(),
+        annotations(read_only_hint = true)
+    )]
+    async fn get_architecture_edge_evidence(
+        &self,
+        Parameters(params): Parameters<EvidenceParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::architecture_verification::evidence(self, params).await
+    }
+
+    #[tool(
+        description = "Get the architecture rule violations that are new or resolved since the project's previous verified analysis. Requires experimental Architecture Verification and a stored verification summary.",
+        input_schema = inlined_schema_for::<AnalysisParam>(),
+        annotations(read_only_hint = true)
+    )]
+    async fn get_architecture_verification_history(
+        &self,
+        Parameters(params): Parameters<AnalysisParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::architecture_verification::history(self, params).await
+    }
+
+    #[tool(
+        description = "Get the Architecture Description Language (ADL) specification from CodeScene: supported versions, constructs, and changes by version. Use this when reading or authoring ADL. Requires experimental Architecture Verification.",
+        input_schema = inlined_schema_for::<AnalysisParam>(),
+        annotations(read_only_hint = true)
+    )]
+    async fn get_architecture_adl_spec(
+        &self,
+        Parameters(params): Parameters<AnalysisParam>,
+    ) -> Result<CallToolResult, ErrorData> {
+        tools::architecture_verification::adl_spec(self, params).await
     }
 
     #[tool(

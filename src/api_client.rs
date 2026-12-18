@@ -27,6 +27,21 @@ pub async fn query_api_with_auth(
     query_api_url_with_auth(&url, client, credential).await
 }
 
+/// Cloud serves the UI's API on its web host. On-prem serves both APIs under `/api`.
+pub(crate) async fn query_reborn_api(
+    endpoint: &str,
+    params: &[(String, String)],
+    client: &dyn HttpClient,
+    credential: &AuthCredential,
+) -> Result<Value, ApiError> {
+    let root = match credential.web_root() {
+        Some(_) => credential.api_root()?,
+        None => "https://codescene.io/api".to_string(),
+    };
+    let url = api_url_with_query_params(&root, endpoint, params)?;
+    query_api_url_with_auth(&url, client, Some(credential)).await
+}
+
 async fn query_api_url_with_auth(
     url: &str,
     client: &dyn HttpClient,
@@ -217,18 +232,19 @@ fn endpoint_with_query_params(
     params: &[(String, String)],
     credential: Option<&AuthCredential>,
 ) -> Result<String, ApiError> {
-    let base = format!(
-        "{}/{}",
-        api_url_for(credential)?,
-        endpoint.trim_start_matches('/')
-    );
+    api_url_with_query_params(&api_url_for(credential)?, endpoint, params)
+}
+
+fn api_url_with_query_params(
+    root: &str,
+    endpoint: &str,
+    params: &[(String, String)],
+) -> Result<String, ApiError> {
+    let base = format!("{}/{}", root, endpoint.trim_start_matches('/'));
     let mut url = reqwest::Url::parse(&base)
         .map_err(|e| ApiError::Transport(format!("invalid API URL: {e}")))?;
-    {
-        let mut query = url.query_pairs_mut();
-        for (k, v) in params {
-            query.append_pair(k, v);
-        }
+    if !params.is_empty() {
+        url.query_pairs_mut().extend_pairs(params);
     }
     Ok(url.to_string())
 }

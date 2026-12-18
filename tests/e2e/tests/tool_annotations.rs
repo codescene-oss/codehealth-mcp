@@ -20,6 +20,11 @@ const READ_ONLY_TOOLS: &[&str] = &[
     "rules_config_validate",
     "rules_config_list_thresholds",
     "select_project",
+    "get_architecture_verification",
+    "generate_architecture_adl",
+    "get_architecture_edge_evidence",
+    "get_architecture_verification_history",
+    "get_architecture_adl_spec",
     "list_technical_debt_goals_for_project",
     "list_technical_debt_goals_for_project_file",
     "list_technical_debt_hotspots_for_project",
@@ -51,7 +56,8 @@ fn expected_annotations() -> HashMap<&'static str, bool> {
 }
 
 pub fn test_tool_read_only_annotations() {
-    let (command, env, repo_dir, _tmp) = setup();
+    let (command, mut env, repo_dir, _tmp) = setup();
+    env.push(("CS_FLAG_ARCH_VERIF".into(), "true".into()));
     let mut client = make_client(&command, &env, &repo_dir);
     assert!(client.start(), "Server should start");
     client.initialize().expect("Initialize should succeed");
