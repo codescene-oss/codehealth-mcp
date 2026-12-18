@@ -182,6 +182,11 @@ const READ_ONLY_TOOLS: &[&str] = &[
     "rules_config_validate",
     "rules_config_list_thresholds",
     "select_project",
+    "get_architecture_verification",
+    "generate_architecture_adl",
+    "get_architecture_edge_evidence",
+    "get_architecture_verification_history",
+    "get_architecture_adl_spec",
     "list_technical_debt_goals_for_project",
     "list_technical_debt_goals_for_project_file",
     "list_technical_debt_hotspots_for_project",
@@ -279,7 +284,12 @@ fn enabled_tools_unset_keeps_all_tools() {
     std::env::remove_var("CS_ENABLED_TOOLS");
     let server = make_server(false);
     let names = tool_names(&server);
-    assert_tool_count_and_config(&names, 28);
+    let architecture_tools = crate::tool_filters::ARCHITECTURE_VERIFICATION_TOOLS.len();
+    let objectives_tools = crate::objectives_feature::TOOLS.len();
+    assert_tool_count_and_config(
+        &names,
+        READ_ONLY_TOOLS.len() + MUTATING_TOOLS.len() - architecture_tools - objectives_tools,
+    );
     assert!(names.contains(&"code_health_review".to_string()));
     assert!(names.contains(&"show_mcp_usage_overview".to_string()));
 }

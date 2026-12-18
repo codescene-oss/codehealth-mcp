@@ -4,7 +4,7 @@ The CodeHealth MCP Server tools are organized into five categories:
 **Code Health Analysis**, **Code Health Rules Configuration**, **Technical Debt & Project Insights**, **MCP Usage & Impact**, and **Server Management**.
 
 Tools marked **All Users** work with any valid license (standalone or API-connected).
-Tools marked **CodeScene Core users (cloud or on-prem)** require a CodeScene API Personal Access Token and a CodeScene Core users (cloud or on-prem) instance — they are not available when running with a standalone license.
+Tools marked **CodeScene Core users (cloud or on-prem)** require authenticated access to a CodeScene instance. They are unavailable with a standalone license.
 
 ## Code Health Analysis
 
@@ -83,7 +83,7 @@ Set a Code Health threshold value in a rules file (for example, the number of li
 
 ## Technical Debt & Project Insights
 
-These tools connect to the CodeScene API to provide project-level analysis data. They require a CodeScene Core users (cloud or on-prem) instance and a Personal Access Token.
+These tools connect to the CodeScene API to provide project-level analysis data. Sign in with `login` or configure a [Personal Access Token](authentication.md#alternative-personal-access-token-pat).
 
 **Experimental objectives:** Policies, Targets, Tasks and work-session tools are
 hidden by default. Set `CS_FLAG_OBJECTIVES=true` (or `1`) in the MCP server's
@@ -97,6 +97,20 @@ requests are made. Standalone mode never enables these features.
 **Availability:** CodeScene Core users (cloud or on-prem)
 
 List all projects for an organization for selection by the user. Use before other project-scoped tools so the user can pick the project context explicitly. If `default_project_id` is configured, the server returns that project and selection is locked.
+
+### Architecture Verification (experimental)
+
+Set [`CS_FLAG_ARCH_VERIF=true`](configuration-options.md#experimental-architecture-verification-flag) in the MCP server environment to enable these tools. They use the same API as the CodeScene Architecture Verification page. Sign in with OAuth or use a [Personal Access Token](authentication.md#alternative-personal-access-token-pat). The instance must support Architecture Verification for your authentication method and have the feature enabled. Diagram, ADL generation, and evidence calls need an analysis run with the instance flag enabled.
+
+| Tool | What it returns |
+|------|-----------------|
+| `get_architecture_verification` | A scoped Mermaid diagram and the verification data: elements, dependencies, rules, violations, findings, and suggestions. Set `view: "folder"` to start at the folder structure. By default, the tool uses the repository ADL if present, or the generated architecture otherwise. |
+| `generate_architecture_adl` | ADL text in `data.adl`. Pass IDs from `data.suggested-rules` as `include_suggestions` to add those assertions to generated ADL. If the analysis already has repository ADL, returns that text. |
+| `get_architecture_edge_evidence` | Source references behind an observed edge. Pass the diagram's `data.scope.id` as `scope`, and the edge's `source-id` and `target-id` as `source` and `target`. |
+| `get_architecture_verification_history` | New and resolved violations relative to the project's previous verified analysis. Requires a stored verification summary. |
+| `get_architecture_adl_spec` | The ADL versions and constructs supported by the instance. |
+
+Pass a `project_id` to start with the latest analysis. Use the returned `analysis_id` in follow-up calls to keep using that analysis. To drill down, pass a drillable element's `scope-id` (or its `id` if it has no `scope-id`) as `scope`. The MCP client can render the `mermaid` string directly. Generating ADL is read-only; the diagram's `data.suggested-file` is the recommended path if you choose to add it to the repository.
 
 ### `list_technical_debt_hotspots_for_project`
 
@@ -274,6 +288,7 @@ In VS Code Copilot Chat, invoke them from the slash-command / prompt picker (`mc
 | `rules_config_set_rule` | All Users |
 | `rules_config_set_threshold` | All Users |
 | `select_project` | CodeScene Core users (cloud or on-prem) |
+| Architecture Verification tools | CodeScene Core users with the experimental feature enabled |
 | `list_technical_debt_hotspots_for_project` | CodeScene Core users (cloud or on-prem) |
 | `list_technical_debt_hotspots_for_project_file` | CodeScene Core users (cloud or on-prem) |
 | `list_technical_debt_goals_for_project` | CodeScene Core users (cloud or on-prem) |

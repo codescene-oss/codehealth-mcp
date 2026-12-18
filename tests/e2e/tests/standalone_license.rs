@@ -16,6 +16,11 @@ const VALID_STANDALONE_JWT: &str = "\
 
 const API_TOOLS: &[&str] = &[
     "select_project",
+    "get_architecture_verification",
+    "generate_architecture_adl",
+    "get_architecture_edge_evidence",
+    "get_architecture_verification_history",
+    "get_architecture_adl_spec",
     "list_technical_debt_goals_for_project",
     "list_technical_debt_goals_for_project_file",
     "list_technical_debt_hotspots_for_project",
@@ -52,11 +57,11 @@ fn get_tool_names_with_token(
         .iter()
         .filter(|(k, _)| k != "CS_ACCESS_TOKEN")
         .cloned()
-        .chain(std::iter::once((
-            "CS_ACCESS_TOKEN".to_string(),
-            token.to_string(),
-        )))
-        .chain(std::iter::once(("CS_FLAG_OBJECTIVES".to_string(), "true".to_string())))
+        .chain([
+            ("CS_ACCESS_TOKEN".to_string(), token.to_string()),
+            ("CS_FLAG_ARCH_VERIF".to_string(), "true".to_string()),
+            ("CS_FLAG_OBJECTIVES".to_string(), "true".to_string()),
+        ])
         .collect();
 
     let mut client = make_client(command, &env, cwd);

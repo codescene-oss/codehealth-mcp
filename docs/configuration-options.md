@@ -60,6 +60,10 @@ bypass the flag. See [Tools](tools.md#work-sessions) for participation semantics
 }
 ```
 
+## Experimental Architecture Verification flag
+
+Set `CS_FLAG_ARCH_VERIF=true` or `CS_FLAG_ARCH_VERIF=1` in the MCP server's environment, then restart the server to enable the [Architecture Verification tools](tools.md#architecture-verification-experimental). They are hidden by default. `CS_ENABLED_TOOLS` can further restrict them, and standalone licenses cannot use them. Unlike the CodeScene instance's separate `architecture-verification` flag, this flag controls only MCP tool registration. It is an environment variable and cannot be set with `set_config`.
+
 ## `debug`
 
 |                          |                                  |
@@ -482,7 +486,7 @@ If you have multiple certificates or a certificate bundle directory, mount the e
 | **Sensitive**            | No                 |
 
 
-Controls which MCP tools the server exposes to the AI assistant. When set, only the listed tools are registered — all others are hidden. When unset or empty, all tools are enabled (the default behavior).
+Controls which MCP tools the server exposes to the AI assistant. When set, only the listed tools are registered, subject to feature flags and license restrictions. When unset or empty, all available tools are enabled.
 
 This is useful for reducing token usage by limiting the number of tool descriptions sent to the AI model. Each exposed tool adds to the prompt context, so disabling tools you don't need can lower costs and improve response times.
 
@@ -512,6 +516,11 @@ Changes to this setting require a server restart to take effect.
 | Tool name                                       | Description                                   |
 | ----------------------------------------------- | --------------------------------------------- |
 | `select_project`                                | List and select CodeScene projects            |
+| `get_architecture_verification`                 | Get Architecture Verification data and Mermaid |
+| `generate_architecture_adl`                     | Generate or read ADL text                    |
+| `get_architecture_edge_evidence`                | Get references behind an architecture edge   |
+| `get_architecture_verification_history`          | Compare architecture violations across analyses |
+| `get_architecture_adl_spec`                     | Read the ADL specification                   |
 | `list_technical_debt_goals_for_project`         | Technical debt goals for a project            |
 | `list_technical_debt_goals_for_project_file`    | Technical debt goals for a specific file      |
 | `list_technical_debt_hotspots_for_project`      | Technical debt hotspots for a project         |

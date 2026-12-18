@@ -173,6 +173,7 @@ impl DockerBackend {
         "CS_ENVIRONMENT",
         "CS_CONFIG_DIR",
         "CS_ENABLED_TOOLS",
+        "CS_FLAG_ARCH_VERIF",
         "CS_LOG_RETENTION_DAYS",
         "REQUESTS_CA_BUNDLE",
         "HTTPS_PROXY",
@@ -509,6 +510,7 @@ fn inherits_test_variable(key: &str) -> bool {
     !crate::test_environment::STORAGE_VARS.contains(&key)
         && !key.starts_with("CS_OAUTH_")
         && key != "CS_ACCOUNT_ID"
+        && key != "CS_FLAG_ARCH_VERIF"
         && key != "CS_FLAG_OBJECTIVES"
 }
 

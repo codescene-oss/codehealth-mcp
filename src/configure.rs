@@ -1,6 +1,14 @@
 use serde_json::json;
 
 use crate::config::{self, ConfigData};
+use crate::tool_filters::{architecture_verification_enabled, ARCHITECTURE_VERIFICATION_TOOLS};
+
+fn configurable_tool_names(architecture_enabled: bool) -> Vec<&'static str> {
+    config::configurable_tool_names()
+        .into_iter()
+        .filter(|name| architecture_enabled || !ARCHITECTURE_VERIFICATION_TOOLS.contains(name))
+        .collect()
+}
 
 pub fn get_single(key: &str, data: &ConfigData, is_standalone: bool) -> String {
     let option = match config::find_option(key) {
@@ -14,7 +22,8 @@ pub fn get_single(key: &str, data: &ConfigData, is_standalone: bool) -> String {
 
     let mut result = format_option_json(option, data);
     if option.key == "enabled_tools" {
-        result["available_tools"] = json!(config::configurable_tool_names());
+        result["available_tools"] =
+            json!(configurable_tool_names(!is_standalone && architecture_verification_enabled()));
     }
     serde_json::to_string(&result).unwrap_or_default()
 }
@@ -192,7 +201,7 @@ fn unknown_tool_names_warning(option: &config::ConfigOption, value: &str) -> Opt
     Some(format!(
         "Unrecognized tool name(s): {}. Valid names: {}",
         unknown.join(", "),
-        config::configurable_tool_names().join(", "),
+        configurable_tool_names(architecture_verification_enabled()).join(", "),
     ))
 }
 
