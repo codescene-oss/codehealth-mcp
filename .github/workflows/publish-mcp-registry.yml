@@ -1,0 +1,65 @@
+name: Publish to MCP Registry
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: npm version published by the release workflow
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Already-published npm version to register or retry
+        required: true
+        type: string
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: mcp-registry-publish
+    permissions:
+      contents: read
+    concurrency:
+      group: mcp-registry-publish-${{ inputs.version }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Prepare release manifest
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          jq --arg version "$VERSION" \
+            '.version = $version | (.packages[] | select(.registryType == "npm") | .version) = $version' \
+            server.json > "$RUNNER_TEMP/server.json"
+
+      - name: Install verified MCP publisher
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.36
+          MCP_PUBLISHER_SHA256: 3d76bc8282264915d92b5a6ca4b9936f30ab4198224934252e1ca7938b10cde4
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl --fail --location --silent --show-error --output "$archive" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION/$archive"
+          sha256sum --check <<< "$MCP_PUBLISHER_SHA256  $archive"
+          tar -xzf "$archive" mcp-publisher
+
+      - name: Authenticate to the MCP Registry
+        env:
+          MCP_PRIVATE_KEY: ${{ secrets.MCP_PRIVATE_KEY }}
+        run: |
+          : "${MCP_PRIVATE_KEY:?Set MCP_PRIVATE_KEY in the mcp-registry-publish environment}"
+          "$RUNNER_TEMP/mcp-publisher" login dns --domain codescene.com
+
+      # The publisher retries while a newly published npm version propagates.
+      - name: Publish release to the MCP Registry
+        run: |
+          "$RUNNER_TEMP/mcp-publisher" publish --skip-existing "$RUNNER_TEMP/server.json"

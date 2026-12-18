@@ -21,6 +21,8 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     permissions:
       contents: read
       id-token: write # npm Trusted Publishing (OIDC), no NPM_TOKEN needed
@@ -73,3 +75,12 @@ jobs:
             npm publish --access public
           fi
         working-directory: npm
+
+  publish-mcp-registry:
+    needs: publish
+    if: ${{ !inputs.dry_run }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/publish-mcp-registry.yml
+    with:
+      version: ${{ needs.publish.outputs.version }}
