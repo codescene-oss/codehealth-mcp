@@ -730,7 +730,7 @@ mod tests {
     }
 
     #[test]
-    fn ssl_cli_args_use_existing_truststore_file() {
+    fn cli_tls_config_shares_the_truststore_with_the_oauth_helper() {
         let _lock = config::lock_test_env();
         let mut pem = tempfile::NamedTempFile::new().unwrap();
         let pem_contents = format!(
@@ -743,20 +743,41 @@ mod tests {
         std::env::set_var("REQUESTS_CA_BUNDLE", pem.path());
         std::env::remove_var("SSL_CERT_FILE");
         std::env::remove_var("CURL_CA_BUNDLE");
+        std::env::remove_var("CS_CERTS");
 
         let truststore = truststore_path_for_pem(pem_contents.as_bytes());
+        std::fs::create_dir_all(truststore.parent().unwrap()).unwrap();
         std::fs::write(&truststore, b"dummy").unwrap();
 
-        let configured_truststore = ssl_cli_truststore_from_env().unwrap();
-        assert_eq!(configured_truststore, truststore);
-        let args = ssl_cli_args(&configured_truststore);
+        let mut cmd = tokio::process::Command::new("cs");
+        apply_cli_tls_config(&mut cmd, Path::new("cs"));
+        let args: Vec<_> = cmd
+            .as_std()
+            .get_args()
+            .map(|arg| arg.to_string_lossy())
+            .collect();
         assert!(args[0].contains("-Djavax.net.ssl.trustStore="));
         assert!(args[1].contains("-Djavax.net.ssl.trustStoreType=PKCS12"));
         assert!(args[2].contains("-Djavax.net.ssl.trustStorePassword=changeit"));
         assert!(args[0].contains(truststore.to_string_lossy().as_ref()));
+        let helper_env: Vec<_> = cmd.as_std().get_envs().collect();
+        assert_eq!(
+            helper_env,
+            vec![
+                ("CS_CERTS".as_ref(), Some(truststore.as_os_str())),
+                ("CS_CERTS_PASSWORD".as_ref(), Some("changeit".as_ref())),
+            ]
+        );
+
+        std::env::set_var("CS_CERTS", "custom.pem");
+        let mut cmd = tokio::process::Command::new("cs");
+        apply_cli_tls_config(&mut cmd, Path::new("cs"));
+        assert_eq!(cmd.as_std().get_args().count(), 3);
+        assert_eq!(cmd.as_std().get_envs().count(), 0);
 
         std::fs::remove_file(&truststore).ok();
         std::env::remove_var("REQUESTS_CA_BUNDLE");
+        std::env::remove_var("CS_CERTS");
     }
 
     #[test]
