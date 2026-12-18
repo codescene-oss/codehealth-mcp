@@ -246,6 +246,43 @@ fn payload(
     Ok(result)
 }
 
+async fn present(
+    server: &CodeSceneServer,
+    event: &str,
+    project_id: i64,
+    response: Result<Value, ApiError>,
+) -> CallToolResult {
+    match response {
+        Ok(payload) => {
+            let context = AnalyticsContext::ExplicitProjectIds(vec![project_id]);
+            server.track_with_context(event, json!({"project_id": project_id}), context);
+            let text = server.maybe_version_warning(&payload.to_string()).await;
+            let mut result = CallToolResult::success(vec![Content::text(text)]);
+            result.structured_content = Some(payload);
+            result
+        }
+        Err(error) => {
+            server.track_contextual_err(
+                ContextualErrorEvent::for_project(error.kind(), event, project_id),
+                &error,
+            );
+            tool_error(error_message(&error))
+        }
+    }
+}
+
+fn error_message(error: &ApiError) -> String {
+    let message = format!("Architecture Verification: {error}");
+    match error {
+        ApiError::Status { status: 403, body }
+            if body.contains("missing scopes") && body.contains("restapi.read") =>
+        {
+            format!("{message}\nUse a CodeScene Personal Access Token with REST API read access (CS_ACCESS_TOKEN). The standard MCP OAuth session does not grant restapi.read.")
+        }
+        _ => message,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,30 +327,5 @@ mod tests {
             generated
         );
         assert!(check_folder_view(&query, repository).is_err());
-    }
-}
-
-async fn present(
-    server: &CodeSceneServer,
-    event: &str,
-    project_id: i64,
-    response: Result<Value, ApiError>,
-) -> CallToolResult {
-    match response {
-        Ok(payload) => {
-            let context = AnalyticsContext::ExplicitProjectIds(vec![project_id]);
-            server.track_with_context(event, json!({"project_id": project_id}), context);
-            let text = server.maybe_version_warning(&payload.to_string()).await;
-            let mut result = CallToolResult::success(vec![Content::text(text)]);
-            result.structured_content = Some(payload);
-            result
-        }
-        Err(error) => {
-            server.track_contextual_err(
-                ContextualErrorEvent::for_project(error.kind(), event, project_id),
-                &error,
-            );
-            tool_error(format!("Architecture Verification: {error}"))
-        }
     }
 }

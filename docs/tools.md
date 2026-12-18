@@ -93,7 +93,7 @@ List all projects for an organization for selection by the user. Use before othe
 
 ### Architecture Verification (experimental)
 
-These tools use the same API as the CodeScene Architecture Verification page. The instance must support the endpoints, the `architecture-verification` feature flag must be enabled, and diagram, ADL generation, and evidence calls need an analysis run with the flag enabled.
+These tools use the same API as the CodeScene Architecture Verification page. Use a [Personal Access Token](authentication.md#alternative-personal-access-token-pat) with REST API read access (`restapi.read`); the standard MCP OAuth session does not grant this scope. The instance must support the endpoints, the `architecture-verification` feature flag must be enabled, and diagram, ADL generation, and evidence calls need an analysis run with the flag enabled.
 
 | Tool | What it returns |
 |------|-----------------|
