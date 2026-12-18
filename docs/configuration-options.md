@@ -336,6 +336,20 @@ Set to `"true"` to suppress setup hints on eligible tool responses that offer to
 
 You can also disable the hints with the `set_config` tool by setting `disable_setup_hint` to `true`.
 
+## HTTP proxy configuration
+
+Set `HTTPS_PROXY` in the MCP server's environment for HTTPS destinations, or
+`HTTP_PROXY` for HTTP destinations. For a proxy that uses Basic authentication,
+include URL-encoded credentials in the proxy URL, for example
+`http://username:password@proxy.example.com:8080`. Use `NO_PROXY` for hosts that
+should connect directly. With Docker, pass the proxy variables into the
+container (for example, `docker run -e HTTPS_PROXY …`).
+
+The scheme in the proxy URL is for the connection to the proxy. With `http://`,
+Basic credentials are sent without TLS on that connection even when the
+destination uses HTTPS. If your proxy uses a private CA, configure `ca_bundle`
+as described below.
+
 ## `ca_bundle`
 
 
@@ -363,10 +377,11 @@ The following environment variables are checked in order of precedence:
 
 ### How It Works
 
-The MCP server automatically handles SSL configuration for both its Python components and the embedded Java-based CodeScene CLI:
+The MCP server uses the CA bundle for API calls, CLI analysis, and OAuth:
 
-1. **Python/requests**: Uses the certificate directly via `REQUESTS_CA_BUNDLE`
-2. **Java CLI**: The MCP server automatically converts the PEM certificate to a PKCS12 truststore at runtime and injects the appropriate Java SSL arguments
+1. **MCP API calls**: The Rust HTTP client loads the CA certificates directly from the PEM bundle.
+2. **Java CLI**: The MCP server converts the PEM bundle to a PKCS12 truststore and configures the CLI JVM to use it.
+3. **CLI OAuth helper**: The MCP server passes the same truststore to the CLI through `CS_CERTS` unless `CS_CERTS` is already set explicitly.
 
 This means you only need to configure SSL once — the MCP server handles the rest.
 

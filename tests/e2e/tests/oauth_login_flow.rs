@@ -20,6 +20,12 @@
 
 use super::fake_oauth_server::{FakeOAuthServer, FakeOAuthServerOptions};
 use super::*;
+#[cfg(unix)]
+use super::{
+    authenticated_proxy::{proxy_url, PROXY_AUTHORIZATION},
+    fake_https_server::{FakeHttpsServer, PROXY_ORIGIN},
+    fake_oauth_server::token_payload,
+};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -59,8 +65,14 @@ fn main() {
         None => argument,
     };
     let url = url.trim().trim_matches(|c| c == '\'' || c == '"');
-    eprintln!("oauth-browser-helper opening {url}");
-    match fetch(url) {
+    // Let the mock browser reach its authorization endpoint directly while
+    // the CLI still uses the configured proxy for discovery and token exchange.
+    let browser_url = match env::var("CS_MCP_TEST_BROWSER_BASE") {
+        Ok(base) => format!("{base}/{}", url.split_once("://").unwrap().1.split_once('/').unwrap().1),
+        Err(_) => url.to_owned(),
+    };
+    eprintln!("oauth-browser-helper opening {browser_url}");
+    match fetch(&browser_url) {
         Ok(resp) => {
             eprintln!("oauth-browser-helper status {}", resp.lines().next().unwrap_or(""));
             if let Some(loc) = resp.lines().find(|l| l.to_ascii_lowercase().starts_with("location:")) {
@@ -353,6 +365,69 @@ pub fn test_oauth_authorization_code_flow_persists_token() {
         log2.authorize_gets, 1,
         "reuse must not hit /oauth2/auth again, log={log2:?}"
     );
+}
+
+/// OAuth discovery and code exchange both require an authenticated CONNECT.
+#[cfg(unix)]
+pub fn test_oauth_authorization_code_flow_through_authenticated_proxy() {
+    if is_docker() {
+        return skip_if_docker("OAuth login is not available in Docker");
+    }
+    let mut t = oauth_flow_setup(true);
+    let origin_url = format!("https://{PROXY_ORIGIN}");
+    let token = token_payload(t.server.access_token(), &origin_url);
+    let proxy =
+        FakeHttpsServer::start_connect_proxy(&t.config_dir, PROXY_AUTHORIZATION, move |request| {
+            match (request.path.as_str(), request.body.as_str()) {
+                ("/oauth2/token", "") => (400, r#"{"error":"invalid_request"}"#.into()),
+                ("/oauth2/token", body) if body.contains("grant_type=authorization_code") => {
+                    (200, token.clone())
+                }
+                _ => (404, "{}".into()),
+            }
+        });
+    let ca_bundle = t.config_dir.join("company,proxy-ca.pem");
+    std::fs::copy(&proxy.certs.ca_cert_path, &ca_bundle).expect("copy test CA bundle");
+    let overrides = [
+        ("CS_ONPREM_URL", origin_url),
+        ("HTTPS_PROXY", proxy_url(&proxy)),
+        ("NO_PROXY", "127.0.0.1,localhost".into()),
+        (
+            "REQUESTS_CA_BUNDLE",
+            ca_bundle.to_string_lossy().into_owned(),
+        ),
+        ("CS_MCP_TEST_BROWSER_BASE", t.server.url()),
+    ];
+    t.env.retain(|(key, _)| {
+        !key.eq_ignore_ascii_case("CS_CERTS")
+            && !overrides
+                .iter()
+                .any(|(name, _)| key.eq_ignore_ascii_case(name))
+    });
+    t.env
+        .extend(overrides.map(|(key, value)| (key.into(), value)));
+
+    let result = call_login(&mut start_client(&t));
+    let requests = proxy.get_requests();
+    proxy.shutdown();
+    assert!(result.contains("Successfully signed in"), "{result}");
+    assert_eq!(
+        read_config(&t.config_dir)["oauth_token"],
+        t.server.access_token()
+    );
+    let exchange = requests
+        .iter()
+        .find(|request| {
+            request.method == "POST"
+                && request.path == "/oauth2/token"
+                && request.body.contains("grant_type=authorization_code")
+        })
+        .expect("the code exchange must reach the HTTPS origin via the proxy");
+    assert!(exchange.body.contains("code_verifier="));
+    assert!(!exchange
+        .headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("proxy-authorization")));
 }
 
 /// A WSL login must use the Windows browser, not depend on a Linux desktop.

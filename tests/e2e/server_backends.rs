@@ -175,6 +175,7 @@ impl DockerBackend {
         "CS_ENABLED_TOOLS",
         "CS_LOG_RETENTION_DAYS",
         "REQUESTS_CA_BUNDLE",
+        "HTTPS_PROXY",
     ];
 }
 

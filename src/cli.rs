@@ -98,9 +98,9 @@ fn prepare_cli_command(
     account_id: Option<i64>,
 ) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(cli_path);
-    let effective_args = with_ssl_cli_args_if_needed(cli_path, args);
 
-    cmd.args(&effective_args)
+    apply_cli_tls_config(&mut cmd, cli_path);
+    cmd.args(args)
         .env("CS_CONTEXT", "mcp-server")
         .env("CS_DISABLE_VERSION_CHECK", "1");
 
@@ -168,15 +168,25 @@ fn should_retry_after_telemetry_flush_error(stderr: &str) -> bool {
     stderr.contains("NoSuchFileException") && stderr.contains("codescene-cli.log.jsonl")
 }
 
-fn with_ssl_cli_args_if_needed(cli_path: &Path, args: &[&str]) -> Vec<String> {
-    let mut effective_args = Vec::new();
-
-    if is_cs_cli_binary(cli_path) {
-        effective_args.extend(ssl_cli_args_from_env());
+fn apply_cli_tls_config(cmd: &mut tokio::process::Command, cli_path: &Path) {
+    if !is_cs_cli_binary(cli_path) {
+        return;
     }
-
-    effective_args.extend(args.iter().map(|a| a.to_string()));
-    effective_args
+    let Some(truststore) = ssl_cli_truststore_from_env() else {
+        return;
+    };
+    cmd.args(ssl_cli_args(&truststore));
+    // The CLI's OAuth helper uses its own TLS client and doesn't read JVM truststore arguments.
+    if std::env::var_os("CS_CERTS").is_some_and(|value| !value.is_empty()) {
+        return;
+    }
+    // CS_CERTS splits paths on commas and semicolons. Use the generated truststore
+    // rather than the user-supplied PEM filename, and keep JVM trust if the cache
+    // directory itself cannot be represented in that list.
+    if !truststore.to_string_lossy().contains([',', ';']) {
+        cmd.env("CS_CERTS", truststore)
+            .env("CS_CERTS_PASSWORD", SSL_TRUSTSTORE_PASSWORD);
+    }
 }
 
 fn is_cs_cli_binary(cli_path: &Path) -> bool {
@@ -188,16 +198,12 @@ fn is_cs_cli_binary(cli_path: &Path) -> bool {
     lower == "cs" || lower == "cs.exe"
 }
 
-fn ssl_cli_args_from_env() -> Vec<String> {
-    let Some(ca_bundle_path) = selected_ca_bundle_path_from_env() else {
-        return Vec::new();
-    };
+fn ssl_cli_truststore_from_env() -> Option<PathBuf> {
+    create_or_get_truststore_from_pem(&selected_ca_bundle_path_from_env()?)
+}
 
-    let Some(truststore_path) = create_or_get_truststore_from_pem(&ca_bundle_path) else {
-        return Vec::new();
-    };
-
-    vec![
+fn ssl_cli_args(truststore_path: &Path) -> [String; 3] {
+    [
         format!(
             "-Djavax.net.ssl.trustStore={}",
             truststore_path.to_string_lossy()
@@ -741,8 +747,9 @@ mod tests {
         let truststore = truststore_path_for_pem(pem_contents.as_bytes());
         std::fs::write(&truststore, b"dummy").unwrap();
 
-        let args = ssl_cli_args_from_env();
-        assert_eq!(args.len(), 3);
+        let configured_truststore = ssl_cli_truststore_from_env().unwrap();
+        assert_eq!(configured_truststore, truststore);
+        let args = ssl_cli_args(&configured_truststore);
         assert!(args[0].contains("-Djavax.net.ssl.trustStore="));
         assert!(args[1].contains("-Djavax.net.ssl.trustStoreType=PKCS12"));
         assert!(args[2].contains("-Djavax.net.ssl.trustStorePassword=changeit"));
@@ -758,31 +765,30 @@ mod tests {
     }
 
     #[test]
-    fn with_ssl_cli_args_only_applies_to_cs_binary() {
+    fn apply_cli_tls_config_leaves_args_unchanged_without_ca_bundle() {
         let _lock = config::lock_test_env();
         std::env::remove_var("REQUESTS_CA_BUNDLE");
         std::env::remove_var("SSL_CERT_FILE");
         std::env::remove_var("CURL_CA_BUNDLE");
 
-        let args = with_ssl_cli_args_if_needed(Path::new("/bin/sh"), &["-c", "echo ok"]);
-        assert_eq!(args, vec!["-c".to_string(), "echo ok".to_string()]);
-
-        let cs_args = with_ssl_cli_args_if_needed(Path::new("/tmp/cs"), &["review"]);
-        assert_eq!(cs_args, vec!["review".to_string()]);
+        let mut cmd = tokio::process::Command::new("cs");
+        apply_cli_tls_config(&mut cmd, Path::new("/tmp/cs"));
+        assert_eq!(cmd.as_std().get_args().count(), 0);
+        assert_eq!(cmd.as_std().get_envs().count(), 0);
     }
 
     #[test]
-    fn ssl_cli_args_from_env_returns_empty_without_ca_env_vars() {
+    fn ssl_cli_truststore_from_env_returns_none_without_ca_env_vars() {
         let _lock = config::lock_test_env();
         std::env::remove_var("REQUESTS_CA_BUNDLE");
         std::env::remove_var("SSL_CERT_FILE");
         std::env::remove_var("CURL_CA_BUNDLE");
 
-        assert!(ssl_cli_args_from_env().is_empty());
+        assert!(ssl_cli_truststore_from_env().is_none());
     }
 
     #[test]
-    fn ssl_cli_args_from_env_returns_empty_when_truststore_creation_fails() {
+    fn ssl_cli_truststore_from_env_returns_none_when_truststore_creation_fails() {
         let _lock = config::lock_test_env();
         let pem = tempfile::NamedTempFile::new().unwrap();
         let pem_data = b"not-a-valid-certificate";
@@ -795,7 +801,7 @@ mod tests {
         std::env::remove_var("SSL_CERT_FILE");
         std::env::remove_var("CURL_CA_BUNDLE");
 
-        assert!(ssl_cli_args_from_env().is_empty());
+        assert!(ssl_cli_truststore_from_env().is_none());
 
         std::env::remove_var("REQUESTS_CA_BUNDLE");
     }
