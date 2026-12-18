@@ -293,7 +293,7 @@ fn token_grant_response(
     }
 }
 
-fn token_payload(access_token: &str, base_url: &str) -> String {
+pub(super) fn token_payload(access_token: &str, base_url: &str) -> String {
     format!(
         r#"{{"access_token":"{access_token}","refresh_token":"{REFRESH_TOKEN}","token_type":"Bearer","expires_in":3600,"scope":"cli.access mcpapi.read mcpapi.write mcp.event-tracking","api_url":"{base_url}/api"}}"#
     )

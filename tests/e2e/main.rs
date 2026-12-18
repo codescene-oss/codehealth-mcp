@@ -463,6 +463,13 @@ e2e_tests!(ssl_cli_ca_bundle {
     test_ssl_cli_connectivity_fails_without_ca_bundle => test_cli_connectivity_fails_without_ca_bundle,
 });
 
+// --- Authenticated HTTP Proxy ---
+e2e_tests!(authenticated_proxy {
+    test_authenticated_proxy_mcp_api,
+    test_authenticated_proxy_cli_license,
+    test_authenticated_proxy_oauth_discovery,
+});
+
 // --- SSL API CA Bundle ---
 e2e_tests!(ssl_api_ca_bundle {
     test_api_uses_ca_bundle,
@@ -502,6 +509,7 @@ e2e_tests!(oauth_login_flow {
     #[cfg(target_os = "linux")]
     test_oauth_wsl_login_without_linux_browser,
     test_oauth_authorization_code_flow_persists_token,
+    #[cfg(unix)] test_oauth_authorization_code_flow_through_authenticated_proxy,
     test_oauth_flow_fails_when_routes_missing,
 });
 

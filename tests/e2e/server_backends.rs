@@ -176,6 +176,7 @@ impl DockerBackend {
         "CS_FLAG_ARCH_VERIF",
         "CS_LOG_RETENTION_DAYS",
         "REQUESTS_CA_BUNDLE",
+        "HTTPS_PROXY",
     ];
 }
 

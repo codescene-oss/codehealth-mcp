@@ -37,6 +37,7 @@ pub mod analytics_shutdown;
 pub mod analytics_tracking;
 pub mod analyze_change_set;
 pub mod architecture_verification;
+pub mod authenticated_proxy;
 pub mod automatic_account_switching;
 pub mod bundled_docs;
 pub mod business_case;

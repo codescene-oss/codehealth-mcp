@@ -5,7 +5,7 @@
 //! tests to verify that the MCP server respects `REQUESTS_CA_BUNDLE`.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -20,6 +20,8 @@ pub struct CapturedRequest {
 }
 
 type RequestHandler = Arc<dyn Fn(&CapturedRequest) -> (u16, String) + Send + Sync>;
+
+pub const PROXY_ORIGIN: &str = "proxy-origin.invalid";
 
 /// Result of generating a CA and server certificate pair.
 pub struct GeneratedCerts {
@@ -58,6 +60,23 @@ impl FakeHttpsServer {
         cert_dir: &Path,
         handler: impl Fn(&CapturedRequest) -> (u16, String) + Send + Sync + 'static,
     ) -> Self {
+        Self::start_with_connect_auth(cert_dir, None, handler)
+    }
+
+    /// Serve HTTPS inside a CONNECT tunnel, refusing unauthenticated first requests without a 407.
+    pub fn start_connect_proxy(
+        cert_dir: &Path,
+        authorization: &'static str,
+        handler: impl Fn(&CapturedRequest) -> (u16, String) + Send + Sync + 'static,
+    ) -> Self {
+        Self::start_with_connect_auth(cert_dir, Some(authorization), handler)
+    }
+
+    fn start_with_connect_auth(
+        cert_dir: &Path,
+        connect_auth: Option<&'static str>,
+        handler: impl Fn(&CapturedRequest) -> (u16, String) + Send + Sync + 'static,
+    ) -> Self {
         rustls::crypto::aws_lc_rs::default_provider()
             .install_default()
             .ok(); // ignore if already installed
@@ -82,6 +101,7 @@ impl FakeHttpsServer {
                     shutdown: stop,
                     captured: reqs,
                     handler,
+                    connect_auth,
                 },
             )
         });
@@ -101,6 +121,10 @@ impl FakeHttpsServer {
 
     pub fn url(&self) -> String {
         format!("https://{}:{}", super::fake_server_url_host(), self.port)
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port
     }
 
     #[allow(dead_code)]
@@ -150,6 +174,7 @@ fn build_tls_config(cert_dir: &Path) -> (GeneratedCerts, rustls::ServerConfig) {
     let mut server_params = rcgen::CertificateParams::new(vec![
         "localhost".to_string(),
         "host.docker.internal".to_string(),
+        PROXY_ORIGIN.to_string(),
     ])
     .expect("server params");
     server_params
@@ -186,17 +211,13 @@ struct ServerState {
     shutdown: Arc<Mutex<bool>>,
     captured: Arc<Mutex<Vec<CapturedRequest>>>,
     handler: RequestHandler,
+    connect_auth: Option<&'static str>,
 }
 
 fn serve_loop(listener: TcpListener, state: ServerState) {
     while !*state.shutdown.lock().unwrap() {
         match listener.accept() {
-            Ok((tcp_stream, _)) => {
-                let acceptor = rustls::ServerConnection::new(Arc::clone(&state.tls_config));
-                if let Ok(acceptor) = acceptor {
-                    handle_tls_connection(tcp_stream, acceptor, &state.captured, &state.handler);
-                }
-            }
+            Ok((tcp_stream, _)) => handle_connection(tcp_stream, &state),
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(50));
             }
@@ -205,13 +226,41 @@ fn serve_loop(listener: TcpListener, state: ServerState) {
     }
 }
 
+fn handle_connection(mut stream: TcpStream, state: &ServerState) {
+    stream.set_nonblocking(false).expect("blocking test socket");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("bound test socket reads");
+    if let Some(authorization) = state.connect_auth {
+        if !open_authenticated_tunnel(&mut stream, authorization) {
+            return;
+        }
+    }
+    if let Ok(acceptor) = rustls::ServerConnection::new(Arc::clone(&state.tls_config)) {
+        handle_tls_connection(stream, acceptor, &state.captured, &state.handler);
+    }
+}
+
+fn open_authenticated_tunnel(stream: &mut TcpStream, authorization: &str) -> bool {
+    let Some(request) = parse_request(stream) else {
+        return false;
+    };
+    request.method == "CONNECT"
+        && request.path == format!("{PROXY_ORIGIN}:443")
+        && request.headers.iter().any(|(key, value)| {
+            key.eq_ignore_ascii_case("proxy-authorization") && value == authorization
+        })
+        && stream
+            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            .is_ok()
+}
+
 fn handle_tls_connection(
-    tcp: std::net::TcpStream,
+    tcp: TcpStream,
     server_conn: rustls::ServerConnection,
     captured: &Arc<Mutex<Vec<CapturedRequest>>>,
     handler: &RequestHandler,
 ) {
-    tcp.set_nonblocking(false).ok();
     let mut tls = rustls::StreamOwned::new(server_conn, tcp);
 
     let Some(request) = parse_request(&mut tls) else {
