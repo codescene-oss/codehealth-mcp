@@ -1,0 +1,9 @@
+{
+  "areas": [
+    {
+      "id": 1,
+      "name": "Checkout",
+      "parentAreaId": null
+    }
+  ]
+}

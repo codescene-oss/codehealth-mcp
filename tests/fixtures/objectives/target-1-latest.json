@@ -1,0 +1,79 @@
+{
+  "areaId": 1,
+  "achievementEvaluationId": null,
+  "pending": null,
+  "targetId": 1,
+  "targetRevision": 1,
+  "state": "active",
+  "checkedAt": "2026-12-03T13:57:23.830311Z",
+  "evaluation": {
+    "definition": {
+      "areaId": 1,
+      "metricId": "hotspot-code-health",
+      "thresholdMode": "absolute",
+      "thresholdOperator": "greater-than-or-equal",
+      "thresholdValue": 8.0
+    },
+    "evaluatedAt": "2026-12-03T13:42:28.989141Z",
+    "targetId": 1,
+    "evidence": {
+      "version": 1,
+      "areaId": 1,
+      "metricId": "hotspot-code-health",
+      "asOf": "2026-12-03T13:42:26.546784Z",
+      "projects": [
+        {
+          "analyticalUnitId": 1,
+          "exclusionReason": null,
+          "analysis": {
+            "revisions": [
+              {
+                "repository": "/repos/{{repo}}",
+                "revision": "1ab138839c9e14a29f98af1e8ed7a1baaca7dd58"
+              }
+            ],
+            "configurationId": null,
+            "rulesVersion": null,
+            "analysisId": "3",
+            "analyzedAt": "2026-12-03T13:42:05.337Z"
+          },
+          "unavailableProvenance": [
+            "configuration-id",
+            "rules-version"
+          ],
+          "projectId": 1,
+          "archivedAt": null,
+          "areaIds": [
+            1
+          ],
+          "metrics": {
+            "linesOfCode": 147,
+            "averageCodeHealth": 3.7870304673250397,
+            "hotspotCodeHealth": 3.6132411097676984
+          }
+        }
+      ],
+      "value": 3.6132411097676984,
+      "coverage": {
+        "total": 1,
+        "contributing": 1,
+        "excluded": 0,
+        "reasons": []
+      }
+    },
+    "targetRevision": 1,
+    "outcome": {
+      "result": "violated",
+      "reason": "threshold-not-met",
+      "value": 3.6132411097676984
+    },
+    "id": 1,
+    "comparisonThreshold": 8.0,
+    "fingerprint": "GLMYIrMCVh7GiYnLd_2GO0qJDgUxhlQ9tjGCopGqJBs"
+  },
+  "achievedAt": null,
+  "applicability": {
+    "state": "current",
+    "reason": "evidence-unchanged"
+  }
+}

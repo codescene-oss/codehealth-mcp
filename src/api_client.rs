@@ -65,7 +65,7 @@ async fn query_api_url_with_auth(
     parse_api_response(resp)
 }
 
-fn build_api_headers(token: &str) -> HashMap<String, String> {
+pub(crate) fn build_api_headers(token: &str) -> HashMap<String, String> {
     let mut headers = HashMap::from([
         ("Accept".to_string(), "application/json".to_string()),
         (
@@ -80,7 +80,7 @@ fn build_api_headers(token: &str) -> HashMap<String, String> {
     headers
 }
 
-fn parse_api_response(resp: HttpResponse) -> Result<Value, ApiError> {
+pub(crate) fn parse_api_response(resp: HttpResponse) -> Result<Value, ApiError> {
     if !resp.is_success() {
         return Err(ApiError::Status {
             status: resp.status,

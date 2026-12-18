@@ -4,9 +4,8 @@ use crate::config::{self, ConfigData};
 use crate::tool_filters::{architecture_verification_enabled, ARCHITECTURE_VERIFICATION_TOOLS};
 
 fn configurable_tool_names(architecture_enabled: bool) -> Vec<&'static str> {
-    config::CONFIGURABLE_TOOL_NAMES
-        .iter()
-        .copied()
+    config::configurable_tool_names()
+        .into_iter()
         .filter(|name| architecture_enabled || !ARCHITECTURE_VERIFICATION_TOOLS.contains(name))
         .collect()
 }

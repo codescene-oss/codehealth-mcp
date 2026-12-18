@@ -1,0 +1,199 @@
+{
+  "goals": [
+    {
+      "parentType": "target",
+      "areaId": 1,
+      "createdBy": "automatic-target-goals",
+      "achievementEvaluationId": null,
+      "revision": 1,
+      "metricId": "hotspot-code-health",
+      "thresholdOperator": "greater-than-or-equal",
+      "createdAt": "2026-12-03T13:42:28.961937Z",
+      "state": "active",
+      "revisedAt": "2026-12-03T13:42:28.961937Z",
+      "futurePotentialAt": null,
+      "parentRevision": 1,
+      "createdByDisplayName": "automatic-target-goals",
+      "thresholdMode": "absolute",
+      "achievedAt": null,
+      "id": 1,
+      "revisedBy": "automatic-target-goals",
+      "thresholdValue": 10.0,
+      "parentId": 1,
+      "subject": {
+        "type": "recommendation",
+        "files": [
+          {
+            "projectId": 1,
+            "path": "{{repo}}/src/services/order_processor.py"
+          }
+        ],
+        "recommendation": {
+          "scope": "function",
+          "target": "process_order",
+          "recommendationType": "complex_unhealthy_hotspot",
+          "text": "process_order combines Code Health issues with high complexity.",
+          "evidence": {
+            "revisions": 0,
+            "loc": 143,
+            "cyclomaticComplexity": 155,
+            "codeHealthIssues": [
+              "Bumpy Road"
+            ],
+            "defects": 0
+          }
+        }
+      }
+    },
+    {
+      "parentType": "target",
+      "areaId": 1,
+      "createdBy": "automatic-target-goals",
+      "achievementEvaluationId": null,
+      "revision": 1,
+      "metricId": "hotspot-code-health",
+      "thresholdOperator": "greater-than-or-equal",
+      "createdAt": "2026-12-03T13:42:28.974050Z",
+      "state": "active",
+      "revisedAt": "2026-12-03T13:42:28.974050Z",
+      "futurePotentialAt": null,
+      "parentRevision": 1,
+      "createdByDisplayName": "automatic-target-goals",
+      "thresholdMode": "absolute",
+      "achievedAt": null,
+      "id": 2,
+      "revisedBy": "automatic-target-goals",
+      "thresholdValue": 10.0,
+      "parentId": 1,
+      "subject": {
+        "type": "recommendation",
+        "files": [
+          {
+            "projectId": 1,
+            "path": "{{repo}}/src/services/order_processor.py"
+          }
+        ],
+        "recommendation": {
+          "scope": "function",
+          "target": "process_order",
+          "recommendationType": "complex_unhealthy_hotspot",
+          "text": "process_order combines Code Health issues with high complexity.",
+          "evidence": {
+            "revisions": 0,
+            "loc": 143,
+            "cyclomaticComplexity": 155,
+            "codeHealthIssues": [
+              "Complex Method"
+            ],
+            "defects": 0
+          }
+        }
+      }
+    },
+    {
+      "parentType": "target",
+      "areaId": 1,
+      "createdBy": "automatic-target-goals",
+      "achievementEvaluationId": null,
+      "revision": 1,
+      "metricId": "hotspot-code-health",
+      "thresholdOperator": "greater-than-or-equal",
+      "createdAt": "2026-12-03T13:42:28.976181Z",
+      "state": "active",
+      "revisedAt": "2026-12-03T13:42:28.976181Z",
+      "futurePotentialAt": null,
+      "parentRevision": 1,
+      "createdByDisplayName": "automatic-target-goals",
+      "thresholdMode": "absolute",
+      "achievedAt": null,
+      "id": 3,
+      "revisedBy": "automatic-target-goals",
+      "thresholdValue": 10.0,
+      "parentId": 1,
+      "subject": {
+        "type": "recommendation",
+        "files": [
+          {
+            "projectId": 1,
+            "path": "{{repo}}/src/services/order_processor.py"
+          }
+        ],
+        "recommendation": {
+          "scope": "function",
+          "target": "process_order",
+          "recommendationType": "complex_unhealthy_hotspot",
+          "text": "process_order combines Code Health issues with high complexity.",
+          "evidence": {
+            "revisions": 0,
+            "loc": 143,
+            "cyclomaticComplexity": 155,
+            "codeHealthIssues": [
+              "Complex Conditional"
+            ],
+            "defects": 0
+          }
+        }
+      }
+    },
+    {
+      "parentType": "target",
+      "areaId": 1,
+      "createdBy": "Ada",
+      "achievementEvaluationId": null,
+      "revision": 1,
+      "metricId": "hotspot-code-health",
+      "thresholdOperator": "greater-than-or-equal",
+      "createdAt": "2026-12-03T13:42:36.181575Z",
+      "state": "active",
+      "revisedAt": "2026-12-03T13:42:36.181575Z",
+      "futurePotentialAt": null,
+      "parentRevision": 1,
+      "createdByDisplayName": "Ada",
+      "thresholdMode": "absolute",
+      "achievedAt": null,
+      "id": 4,
+      "revisedBy": "Ada",
+      "thresholdValue": 9.0,
+      "parentId": 1,
+      "subject": {
+        "type": "files",
+        "files": [
+          {
+            "projectId": 1,
+            "path": "{{repo}}/src/services/order_processor.py"
+          }
+        ]
+      }
+    },
+    {
+      "parentType": "policy",
+      "areaId": 1,
+      "createdBy": "Ada",
+      "achievementEvaluationId": null,
+      "revision": 1,
+      "metricId": "average-code-health",
+      "thresholdOperator": "greater-than-or-equal",
+      "createdAt": "2026-12-03T13:42:36.181575Z",
+      "state": "active",
+      "revisedAt": "2026-12-03T13:42:36.181575Z",
+      "futurePotentialAt": null,
+      "parentRevision": 1,
+      "createdByDisplayName": "Ada",
+      "thresholdMode": "absolute",
+      "achievedAt": null,
+      "id": 5,
+      "revisedBy": "Ada",
+      "thresholdValue": 9.0,
+      "parentId": 1,
+      "subject": {
+        "type": "files",
+        "files": [
+          {
+            "projectId": 1,
+            "path": "{{repo}}/src/utils/calculator.py"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -162,6 +162,9 @@ impl DockerBackend {
     const PASSTHROUGH_VARS: &[&str] = &[
         "CS_ACCESS_TOKEN",
         "CS_ONPREM_URL",
+        "CS_CLOUD_REBORN_API_URL",
+        "CS_FLAG_OBJECTIVES",
+        "CS_DEFAULT_PROJECT_ID",
         "CS_VERSION_CHECK_URL",
         "CS_DISABLE_VERSION_CHECK",
         "CS_DISABLE_SETUP_HINT",
@@ -507,6 +510,7 @@ fn inherits_test_variable(key: &str) -> bool {
         && !key.starts_with("CS_OAUTH_")
         && key != "CS_ACCOUNT_ID"
         && key != "CS_FLAG_ARCH_VERIF"
+        && key != "CS_FLAG_OBJECTIVES"
 }
 
 /// Find an executable on PATH (simplified `which`).

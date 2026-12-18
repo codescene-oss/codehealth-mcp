@@ -6,6 +6,7 @@ use rmcp::ErrorData;
 use crate::analytics_attribution::AnalyticsContext;
 use crate::docker;
 use crate::event_properties;
+use crate::objectives;
 use crate::tools::common::{run_review, tool_error};
 use crate::tools::validation::CliCheck;
 use crate::tools::FilePathParam;
@@ -44,6 +45,7 @@ pub(crate) async fn handle(
                 &output,
             );
             server.track_with_context("code-health-review", props, analytics_context);
+            let output = with_file_tasks(server, fp, output).await;
             let text = server.maybe_version_warning(&output).await;
             Ok(CallToolResult::success(vec![Content::text(text)]))
         }
@@ -59,6 +61,21 @@ pub(crate) async fn handle(
             );
             Ok(tool_error(format!("Error: {e}")))
         }
+    }
+}
+
+/// The `review` JSON with the Tasks left to fix about `file`, see
+/// `objectives::tasks_for_file`. Unchanged when there are none or it is not JSON.
+async fn with_file_tasks(server: &CodeSceneServer, file: &Path, review: String) -> String {
+    let Some(tasks) = objectives::tasks_for_file(server, file).await else {
+        return review;
+    };
+    match serde_json::from_str::<serde_json::Value>(&review) {
+        Ok(serde_json::Value::Object(mut map)) => {
+            map.insert("tasks".into(), tasks);
+            serde_json::Value::Object(map).to_string()
+        }
+        _ => review,
     }
 }
 
@@ -194,5 +211,73 @@ mod tests {
             *requested_checks.lock().unwrap(),
             ["file_exists", "supported_file_type"]
         );
+    }
+    fn repo_with_file() -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".git")).unwrap();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        let file = dir.path().join("src/orders.py");
+        std::fs::write(&file, "def f():\n    return 1\n").unwrap();
+        (dir, file.to_string_lossy().to_string())
+    }
+
+    const TASKS: &str = r#"{"state":"ok","objectives":[{"kind":"goal","id":4,"metric-id":"hotspot-code-health",
+        "threshold":{"operator":"greater-than-or-equal","mode":"absolute","value":9.0},
+        "local":{"result":"violated","reason":"threshold-not-met",
+        "files":[{"path":"src/orders.py","result":"violated","reason":"threshold-not-met","value":6.0,"comparison-value":9.0}]}}]}"#;
+
+    #[tokio::test]
+    async fn disabled_preserves_review_without_objectives_calls() {
+        let _guard = set_token("tok");
+        let (_dir, file) = repo_with_file();
+        let cli = MockCliRunner::with_ok(REVIEW_OK);
+        let calls = cli.calls();
+        let result = review(&make_cli_mock_server(cli), &file).await;
+        assert_eq!(crate::tests::result_text(&result), REVIEW_OK);
+        assert_eq!(calls.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn adds_the_tasks_covering_the_file() {
+        let _g = set_token("tok");
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
+        let (_dir, file) = repo_with_file();
+        let cli = MockCliRunner::with_responses(vec![
+            Ok(r#"{"score":6.0,"review":[]}"#.to_string()),
+            Ok(TASKS.to_string()),
+        ]);
+        let calls = cli.calls();
+        let server = make_cli_mock_server(cli);
+        let result = review(&server, &file).await;
+        let text = crate::tests::result_text(&result);
+        let review: serde_json::Value = serde_json::from_str(text).unwrap();
+        assert_eq!(review["score"], serde_json::json!(6.0));
+        assert_eq!(review["tasks"]["summary"]["open"], serde_json::json!(1));
+        assert_eq!(
+            review["tasks"]["groups"][0]["tasks"][0]["files"][0]["needs"],
+            serde_json::json!(9.0)
+        );
+        assert_eq!(
+            calls.lock().unwrap()[1].last().map(String::as_str),
+            Some("--path=src/orders.py")
+        );
+    }
+
+    #[tokio::test]
+    async fn keeps_the_review_when_tasks_cannot_be_read() {
+        let _g = set_token("tok");
+        std::env::set_var("CS_FLAG_OBJECTIVES", "true");
+        let (_dir, file) = repo_with_file();
+        let review = r#"{"score":6.0,"review":[]}"#;
+        let cli = MockCliRunner::with_responses(vec![
+            Ok(review.to_string()),
+            Err(crate::errors::CliError::NonZeroExit {
+                code: 1,
+                stderr: "boom".into(),
+            }),
+        ]);
+        let server = make_cli_mock_server(cli);
+        let result = self::review(&server, &file).await;
+        assert_eq!(crate::tests::result_text(&result), review);
     }
 }

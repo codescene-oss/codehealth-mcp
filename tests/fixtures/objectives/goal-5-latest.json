@@ -1,0 +1,110 @@
+{
+  "areaId": 1,
+  "achievementEvaluationId": null,
+  "goalId": 5,
+  "pending": null,
+  "state": "active",
+  "futurePotentialAt": null,
+  "checkedAt": "2026-12-03T13:57:23.838506Z",
+  "evaluation": {
+    "definition": {
+      "areaId": 1,
+      "metricId": "average-code-health",
+      "thresholdMode": "absolute",
+      "thresholdOperator": "greater-than-or-equal",
+      "thresholdValue": 9.0,
+      "subject": {
+        "type": "files",
+        "files": [
+          {
+            "projectId": 1,
+            "path": "{{repo}}/src/utils/calculator.py"
+          }
+        ]
+      }
+    },
+    "goalId": 5,
+    "memberEvaluations": [
+      {
+        "projectId": 1,
+        "path": "{{repo}}/src/utils/calculator.py",
+        "state": "present",
+        "value": 10.0,
+        "comparisonThreshold": 9.0,
+        "outcome": {
+          "result": "satisfied",
+          "reason": "threshold-met",
+          "value": 10.0
+        }
+      }
+    ],
+    "evaluatedAt": "2026-12-03T13:42:43.949195Z",
+    "evidence": {
+      "version": 1,
+      "areaId": 1,
+      "metricId": "hotspot-code-health",
+      "asOf": "2026-12-03T13:42:43.946066Z",
+      "projects": [
+        {
+          "analyticalUnitId": 1,
+          "projectId": 1,
+          "areaIds": [
+            1
+          ],
+          "archivedAt": null,
+          "analysis": {
+            "revisions": [
+              {
+                "repository": "/repos/{{repo}}",
+                "revision": "1ab138839c9e14a29f98af1e8ed7a1baaca7dd58"
+              }
+            ],
+            "configurationId": null,
+            "rulesVersion": null,
+            "analysisId": "3",
+            "analyzedAt": "2026-12-03T13:42:05.337Z"
+          },
+          "metrics": {
+            "linesOfCode": 147,
+            "averageCodeHealth": 3.7870304673250397,
+            "hotspotCodeHealth": 3.6132411097676984
+          },
+          "exclusionReason": null,
+          "unavailableProvenance": [
+            "configuration-id",
+            "rules-version"
+          ]
+        }
+      ],
+      "value": null,
+      "coverage": {
+        "total": 1,
+        "contributing": 1,
+        "excluded": 0,
+        "reasons": []
+      },
+      "members": [
+        {
+          "projectId": 1,
+          "path": "{{repo}}/src/utils/calculator.py",
+          "state": "present",
+          "value": 3.613241109767698
+        }
+      ]
+    },
+    "outcome": {
+      "result": "satisfied",
+      "reason": "threshold-met"
+    },
+    "id": 5,
+    "goalRevision": 1,
+    "comparisonThreshold": 9.0,
+    "fingerprint": "2jF0V9rGgoiEd0cVXZVKig73TrpqEgOQMA07gQnj_j0"
+  },
+  "achievedAt": null,
+  "goalRevision": 1,
+  "applicability": {
+    "state": "current",
+    "reason": "evidence-unchanged"
+  }
+}
