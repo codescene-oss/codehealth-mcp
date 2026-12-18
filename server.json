@@ -6,12 +6,12 @@
     "url": "https://github.com/codescene-oss/codehealth-mcp",
     "source": "github"
   },
-  "version": "1.1.0",
+  "version": "1.5.27",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@codescene/codehealth-mcp",
-      "version": "0.3.1",
+      "version": "1.5.27",
       "transport": {
         "type": "stdio"
       }
