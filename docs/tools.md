@@ -4,7 +4,7 @@ The CodeHealth MCP Server tools are organized into five categories:
 **Code Health Analysis**, **Code Health Rules Configuration**, **Technical Debt & Project Insights**, **MCP Usage & Impact**, and **Server Management**.
 
 Tools marked **All Users** work with any valid license (standalone or API-connected).
-Tools marked **CodeScene Core users (cloud or on-prem)** require a CodeScene API Personal Access Token and a CodeScene Core users (cloud or on-prem) instance — they are not available when running with a standalone license.
+Tools marked **CodeScene Core users (cloud or on-prem)** require authenticated access to a CodeScene instance. They are unavailable with a standalone license.
 
 ## Code Health Analysis
 
@@ -83,7 +83,7 @@ Set a Code Health threshold value in a rules file (for example, the number of li
 
 ## Technical Debt & Project Insights
 
-These tools connect to the CodeScene API to provide project-level analysis data. They require a CodeScene Core users (cloud or on-prem) instance and a Personal Access Token.
+These tools connect to the CodeScene API to provide project-level analysis data. Sign in with `login` or configure a [Personal Access Token](authentication.md#alternative-personal-access-token-pat).
 
 **Experimental objectives:** Policies, Targets, Tasks and work-session tools are
 hidden by default. Set `CS_FLAG_OBJECTIVES=true` (or `1`) in the MCP server's
@@ -100,7 +100,7 @@ List all projects for an organization for selection by the user. Use before othe
 
 ### Architecture Verification (experimental)
 
-Set [`CS_FLAG_ARCH_VERIF=true`](configuration-options.md#experimental-architecture-verification-flag) in the MCP server environment to enable these tools. They use the same API as the CodeScene Architecture Verification page. Use a [Personal Access Token](authentication.md#alternative-personal-access-token-pat) with REST API read access (`restapi.read`); the standard MCP OAuth session does not grant this scope. The instance must support the endpoints, its separate `architecture-verification` feature flag must be enabled, and diagram, ADL generation, and evidence calls need an analysis run with the instance flag enabled.
+Set [`CS_FLAG_ARCH_VERIF=true`](configuration-options.md#experimental-architecture-verification-flag) in the MCP server environment to enable these tools. They use the same API as the CodeScene Architecture Verification page. Sign in with OAuth or use a [Personal Access Token](authentication.md#alternative-personal-access-token-pat). The instance must support Architecture Verification for your authentication method and have the feature enabled. Diagram, ADL generation, and evidence calls need an analysis run with the instance flag enabled.
 
 | Tool | What it returns |
 |------|-----------------|

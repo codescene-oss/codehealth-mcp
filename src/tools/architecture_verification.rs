@@ -266,20 +266,8 @@ async fn present(
                 ContextualErrorEvent::for_project(error.kind(), event, project_id),
                 &error,
             );
-            tool_error(error_message(&error))
+            tool_error(format!("Architecture Verification: {error}"))
         }
-    }
-}
-
-fn error_message(error: &ApiError) -> String {
-    let message = format!("Architecture Verification: {error}");
-    match error {
-        ApiError::Status { status: 403, body }
-            if body.contains("missing scopes") && body.contains("restapi.read") =>
-        {
-            format!("{message}\nUse a CodeScene Personal Access Token with REST API read access (CS_ACCESS_TOKEN). The standard MCP OAuth session does not grant restapi.read.")
-        }
-        _ => message,
     }
 }
 

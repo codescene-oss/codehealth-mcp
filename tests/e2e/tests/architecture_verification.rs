@@ -110,10 +110,6 @@ fn respond(request: &CapturedRequest) -> (u16, String) {
             409,
             json!({"error":"Outdated architecture artifacts","hint":"Run a new analysis of the project."}),
         ),
-        Some("?scope=oauth") => (
-            403,
-            json!({"error":"Forbidden access, missing scopes: #{\"restapi.read\"}"}),
-        ),
         _ => (
             404,
             json!({"error":"No architecture for this analysis","path":path}),
@@ -228,13 +224,5 @@ pub fn test_architecture_verification_reports_api_errors() {
         let missing = tool(client, GRAPH, json!({"project_id":42,"analysis_id":10}));
         assert_eq!(missing["result"]["isError"], true);
         assert!(extract_result_text(&missing).contains("No architecture for this analysis"));
-
-        let scope = tool(
-            client,
-            GRAPH,
-            json!({"project_id":42,"analysis_id":9,"scope":"oauth"}),
-        );
-        assert_eq!(scope["result"]["isError"], true);
-        assert!(extract_result_text(&scope).contains("Personal Access Token"));
     });
 }
