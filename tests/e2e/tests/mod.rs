@@ -44,6 +44,7 @@ pub mod business_case;
 pub mod code_health_tasks;
 pub mod code_health_work_sessions;
 pub mod cloudfront_headers;
+pub mod code_ownership;
 pub mod configure;
 pub mod core_tools;
 pub mod discovery_fallback;
