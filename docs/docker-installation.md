@@ -122,7 +122,7 @@ Manual configuration (replace `/path/to/your/code` with your actual code directo
 }
 ```
 
-### Cursor
+### Grok Build (Cursor)
 
 Add to your project-level `.cursor/mcp.json` file, or `~/.cursor/mcp.json` for global configuration (replace `/path/to/your/code` with your actual code directory path):
 
@@ -146,7 +146,7 @@ Add to your project-level `.cursor/mcp.json` file, or `~/.cursor/mcp.json` for g
 }
 ```
 
-> **Note:** You can also add MCP servers via Cursor's UI: Settings > Cursor Settings > MCP > Add new global MCP server. See the [Cursor MCP documentation](https://docs.cursor.com/context/model-context-protocol) for more details.
+You can also manage MCP servers under **Customize** in the [Grok Build Agents Window](https://docs.grok.com/build/agents-window/mcp).
 
 ### Kiro
 
