@@ -6,45 +6,53 @@
 
 The **CodeHealth MCP Server** exposes CodeScene's [Code Health](https://codescene.com/product/code-health) analysis as local AI-friendly tools.
 
-This server is designed to run in your local environment and lets AI assistants (like GitHub Copilot, Cursor, Claude code, etc.) request meaningful Code Health insights directly from your codebase. 
+This server runs locally and lets AI assistants like GitHub Copilot, Grok Build (Cursor) and Claude Code request Code Health insights directly from your codebase.
 The Code Health insights augment the AI prompts with rich content around code quality issues, maintainability problems, and technical debt in general.
 
 The repository also includes a downloadable set of public agent skills in [skills/](skills) for teams that want to reuse CodeHealth MCP workflows in their own agentic pipelines.
 
+## Quick install
+
+[![Install in VS Code][vscode-badge]][vscode-install]
+[![Install in Grok Build (Cursor)][cursor-badge]][cursor-install]
+[![Download for Claude Desktop][claude-desktop-badge]][claude-desktop-download]
+[![Install in LM Studio][lmstudio-badge]][lmstudio-install]
+
+[vscode-badge]: https://img.shields.io/badge/Install_in-VS_Code-007ACC?style=for-the-badge
+[vscode-install]: https://vscode.dev/redirect?url=vscode%3Aextension%2Fcodescene.codescene-codehealth-mcp
+[vscode-marketplace]: https://marketplace.visualstudio.com/items?itemName=codescene.codescene-codehealth-mcp
+[cursor-badge]: https://img.shields.io/badge/Install_in-Grok_Build_%28Cursor%29-181818?style=for-the-badge
+[cursor-install]: https://cursor.com/install-mcp?name=codescene&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBjb2Rlc2NlbmUvY29kZWhlYWx0aC1tY3AiXX0%3D
+[claude-desktop-badge]: https://img.shields.io/badge/Download_for-Claude_Desktop-B85130?style=for-the-badge
+[claude-desktop-download]: https://github.com/codescene-oss/codehealth-mcp/releases/latest/download/codehealth-mcp.mcpb
+[lmstudio-badge]: https://img.shields.io/badge/Install_in-LM_Studio-6554C0?style=for-the-badge
+[lmstudio-install]: https://lmstudio.ai/install-mcp?name=codescene&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBjb2Rlc2NlbmUvY29kZWhlYWx0aC1tY3AiXX0%3D
+
+**VS Code:** Install the extension to register the server automatically. **Claude Desktop:** Import the `.mcpb` in Extensions settings or [configure the server manually](docs/npm-installation.md#claude-desktop). **Grok Build (Cursor) and LM Studio:** Confirm the `npx` command (requires [Node.js](https://nodejs.org/) 18+).
+
+For Claude Code, Cline, Codex CLI, GitHub Copilot CLI, Kiro and OpenCode, [choose your assistant](#choose-your-assistant). To have an agent handle setup, use the [installation skill](skills/installing-and-activating-codehealth-mcp/SKILL.md).
+
 ## Getting Started with CodeHealth MCP
 
-Want AI to perform the setup? Start with [skills/installing-and-activating-codehealth-mcp/SKILL.md](skills/installing-and-activating-codehealth-mcp/SKILL.md).
+After installation, ask your assistant:
 
-1. Setting up Authentication to the MCP Server — see [Authentication](docs/authentication.md).
-2. Install the MCP Server using one of the [installation options](#installation) below.
-3. Add the MCP Server to your AI assistant. See the detailed instructions for your environment in the installation guide.
-4. Copy the agent guidance that matches your license into your repository: [AGENTS-full.md](docs/AGENTS-full.md) for CodeScene Core users, [AGENTS-standalone.md](docs/AGENTS-standalone.md) for standalone license users, or [.amazonq/rules](.amazonq/rules) for Amazon Q. Also copy any relevant public [skills](skills) for reusable workflow prompts.
-5. Explore the [available tools](docs/tools.md) to see what the MCP Server can do and which tools are available for your license.
+> Log me in to CodeScene.
+
+Complete sign-in in your browser, then ask:
+
+> Call CodeHealth MCP's `verify_installation` tool and show me the results.
+
+Look for the tool call in your assistant. If it returns a checklist, the MCP connection works. Check the individual results for authentication, Git and other setup issues.
+
+For **on-prem**, set your instance URL before signing in. For standalone licenses, access tokens or Docker, see [Authentication](docs/authentication.md).
+
+Explore the [available tools](docs/tools.md) and copy the guidance for your license into your repository: [AGENTS-full.md](docs/AGENTS-full.md) for CodeScene Core, [AGENTS-standalone.md](docs/AGENTS-standalone.md) for standalone licenses, or [.amazonq/rules](.amazonq/rules) for Amazon Q.
 
 ## Installation
 
-Choose the installation method that works best for your platform.
+### Choose your assistant
 
-<details>
-<summary><b>NPM / npx (macOS, Linux, Windows)</b></summary>
-
-Run the MCP server directly with npx (no install needed):
-
-```bash
-npx @codescene/codehealth-mcp
-```
-
-Or install globally:
-
-```bash
-npm install -g @codescene/codehealth-mcp
-```
-
-The first run automatically downloads the correct platform-specific binary for your system and caches it for future use. Requires [Node.js](https://nodejs.org/) 18 or later.
-
-📖 **[Full installation & integration guide](docs/npm-installation.md)**
-
-</details>
+The `npx` commands below require [Node.js](https://nodejs.org/) 18 or later. After setup, [sign in and verify the connection](#getting-started-with-codehealth-mcp).
 
 <details>
 <summary><b>Claude Code</b></summary>
@@ -58,33 +66,106 @@ Add the CodeScene marketplace and install the plugin:
 
 This installs the MCP server and Code Health skills. Requires [Node.js](https://nodejs.org/) 18 or later.
 
+For the MCP server only, run this in your terminal **instead**:
+
+```bash
+claude mcp add codescene -- npx -y @codescene/codehealth-mcp
+```
+
 </details>
 
 <details>
 <summary><b>Claude Desktop</b></summary>
 
-Download the MCP bundle from the [latest release page](https://github.com/codescene-oss/codehealth-mcp/releases/latest):
+**Using Amazon Bedrock or another [third-party inference provider](https://claude.com/docs/third-party/claude-desktop/extensions#user-extensions)?** Claude Desktop doesn't support installing `.mcpb` files in this mode. Skip the download and use **Settings → Developer → Edit config** for [manual setup](docs/npm-installation.md#claude-desktop).
 
-- `codehealth-mcp-{version}.mcpb`
+[![Download for Claude Desktop][claude-desktop-badge]][claude-desktop-download]
 
-Then open the `.mcpb` file with Claude Desktop to install the MCP server.
+If the direct download is unavailable, choose `codehealth-mcp-{version}.mcpb` from the [latest release](https://github.com/codescene-oss/codehealth-mcp/releases/latest).
+
+1. In Claude Desktop, open **Settings → Desktop app** and select **Manage** next to **Extensions** (older versions: **Settings → Extensions**).
+2. Open **Advanced settings** and find **Extension Developer**.
+3. Select **Install Extension…**, choose the downloaded `.mcpb` file and follow the prompts.
+
+If **Extensions** isn't available, use **Settings → Developer → Edit config** and follow the [manual setup](docs/npm-installation.md#claude-desktop) instead. This method doesn't use the `.mcpb` file.
+
+</details>
+
+<details>
+<summary><b>Cline</b></summary>
+
+In the [Cline extension](https://docs.cline.bot/mcp/mcp-overview), open **MCP Servers → Configure → Configure MCP Servers**. Merge the `codescene` entry into your existing `mcpServers` object:
+
+```json
+{
+  "mcpServers": {
+    "codescene": {
+      "command": "npx",
+      "args": ["-y", "@codescene/codehealth-mcp"]
+    }
+  }
+}
+```
+
+Save the file and check that `codescene` lists tools under **MCP Servers**. To try Cline without a paid API key, select a local model that supports tool calls.
+
+</details>
+
+<details>
+<summary><b>Codex CLI</b></summary>
+
+With [Node.js](https://nodejs.org/) 18 or later installed, run:
+
+```bash
+codex mcp add codescene -- npx -y @codescene/codehealth-mcp
+```
+
+Alternatively, [configure Codex manually](docs/npm-installation.md#codex-cli).
+
+</details>
+
+<details>
+<summary><b>GitHub Copilot CLI</b></summary>
+
+For [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers), run this in your terminal:
+
+```bash
+copilot mcp add codescene -- npx -y @codescene/codehealth-mcp
+```
+
+Start a new Copilot session and run `/mcp` to check the server. For Copilot Chat in VS Code, use the [VS Code extension][vscode-install] instead.
+
+</details>
+
+<details>
+<summary><b>Grok Build (Cursor)</b></summary>
+
+[![Install in Grok Build (Cursor)][cursor-badge]][cursor-install]
+
+Confirm `npx -y @codescene/codehealth-mcp` in the Agents Window or [configure the server manually](docs/npm-installation.md#grok-build-cursor). Both options require [Node.js](https://nodejs.org/) 18 or later.
 
 </details>
 
 <details>
 <summary><b>VS Code</b></summary>
 
-The CodeHealth MCP is available as a VS Code extension:
+[![Install in VS Code][vscode-badge]][vscode-install]
 
-- [**Open VSX**](https://open-vsx.org/extension/codescene/codescene-codehealth-mcp)
-- [**VS Code Marketplace**](https://marketplace.visualstudio.com/items?itemName=codescene.codescene-codehealth-mcp)
+Select **Install** in VS Code. The extension bundles and automatically registers the MCP server. If the button doesn't open VS Code, use the [VS Code Marketplace][vscode-marketplace] or [Open VSX](https://open-vsx.org/extension/codescene/codescene-codehealth-mcp).
 
 </details>
 
 <details>
 <summary><b>Kiro (IDE / CLI)</b></summary>
 
-**Recommended — install the Kiro power:** The [CodeScene Code Health power](kiro-power/) bundles the MCP server and the [public skills](skills/), and Kiro manages the server for you. In the IDE, open the Powers panel, choose **Add Custom Power** → **Import power from GitHub**, and enter `https://github.com/codescene-oss/codehealth-mcp/tree/main/kiro-power`. To install from a local clone instead, choose **Import power from a folder** and select the `kiro-power` directory. Node.js 18 or later is required. Then ask Kiro to *"Log me in to CodeScene"*.
+**Recommended for the IDE:** The [CodeScene Code Health power](kiro-power/) bundles the MCP server and the [public skills](skills/). Kiro manages the server for you.
+
+1. Open a project folder in Kiro. Without an open folder, the Powers section is hidden.
+2. Open **Kiro Settings** in the activity bar and expand **Powers** below **MCP Servers**.
+3. Choose **Add Custom Power** → **Import power from a repository URL**.
+4. Paste `https://github.com/codescene-oss/codehealth-mcp/tree/main/kiro-power` and select **Install**.
+
+**Kiro CLI:** For the server and skills, [install the power from a local clone](kiro-power/README.md#kiro-cli). Unlike the IDE, `kiro-cli powers install` accepts a local directory or catalog name, not a repository URL. For the server alone, use `kiro-cli mcp add` below without cloning this repository.
 
 **Manual MCP configuration:** Kiro can also launch CodeHealth MCP locally over stdio using either npx or an installed binary. No remote MCP URL or Kiro `oauth` configuration is needed.
 
@@ -129,14 +210,15 @@ After installing via [Homebrew](docs/homebrew-installation.md), the [Windows ins
 
 If Kiro cannot find the executable, set `command` to its absolute path (`cs-mcp.exe` on Windows). Escape Windows backslashes in JSON, for example `C:\\tools\\cs-mcp.exe`.
 
-**CLI alternative:** Instead of editing JSON, register the server from your project directory:
+**CLI alternative:** Instead of editing JSON, sign in with `kiro-cli login` if needed, then register the server from your project directory:
 
 ```bash
-kiro-cli mcp add --name codescene --command "npx -y @codescene/codehealth-mcp" --scope workspace
+kiro-cli mcp add --name codescene --command npx --args=-y --args "@codescene/codehealth-mcp" --scope workspace
 kiro-cli mcp list
+kiro-cli mcp status --name codescene
 ```
 
-Use `--scope global` for user-level configuration, or `--command cs-mcp` for an installed binary.
+Run `kiro-cli` to start a chat. For user-level configuration, use `--scope global`. For an installed binary, use `--command cs-mcp` and omit both `--args` options.
 
 **Custom agents:** You can also define the same `mcpServers` object directly in an agent configuration under `.kiro/agents/` or `~/.kiro/agents/`. Agent entries override workspace and user entries with the same server name. Set `"includeMcpJson": true` to inherit servers from the shared MCP configuration files, and include `"@codescene"` in the agent's `tools` list if you restrict tool access. See Kiro's [agent configuration reference](https://kiro.dev/docs/custom-agents/configuration-reference/).
 
@@ -149,6 +231,54 @@ Use `--scope global` for user-level configuration, or `--command cs-mcp` for an 
 For token-based authentication, add `"env": { "CS_ACCESS_TOKEN": "${CS_ACCESS_TOKEN}" }` to the server entry and make the variable available to Kiro. In the IDE, approve its expansion when prompted or add it to **Mcp Approved Env Vars**. Never commit credentials. Leave `CS_ACCESS_TOKEN` unset when using OAuth login.
 
 Tool calls remain subject to Kiro's permissions; review tools before adding any to `autoApprove`. For configuration details and troubleshooting, see the [Kiro MCP documentation](https://kiro.dev/docs/mcp/configuration/) and our [Configuration Options](docs/configuration-options.md).
+
+</details>
+
+<details>
+<summary><b>LM Studio</b></summary>
+
+[![Install in LM Studio][lmstudio-badge]][lmstudio-install]
+
+Open the link in [LM Studio](https://lmstudio.ai/docs/app/mcp) and approve `npx -y @codescene/codehealth-mcp`. Load a local model that supports tool calls and enable `codescene` in the **Program** sidebar.
+
+For manual setup, choose **Program → Install → Edit mcp.json** and merge the `codescene` entry from the [manual configuration](docs/npm-installation.md#grok-build-cursor). LM Studio uses the same JSON format.
+
+</details>
+
+<details>
+<summary><b>OpenCode CLI (v2)</b></summary>
+
+Run these commands in your project directory to [register and check the local server](https://opencode.ai/docs/mcp-servers/):
+
+```bash
+opencode mcp add codescene -- npx -y @codescene/codehealth-mcp
+opencode mcp list
+```
+
+Check that `codescene` is connected. In OpenCode, use `/models` to select an available free model that supports tool calls.
+
+</details>
+
+### Alternative installation methods
+
+<details>
+<summary><b>NPM / npx (macOS, Linux, Windows)</b></summary>
+
+Run the MCP server directly with npx (no install needed):
+
+```bash
+npx @codescene/codehealth-mcp
+```
+
+Or install globally:
+
+```bash
+npm install -g @codescene/codehealth-mcp
+```
+
+The first run automatically downloads the correct platform-specific binary for your system and caches it for future use. Requires [Node.js](https://nodejs.org/) 18 or later.
+
+📖 **[Full installation & integration guide](docs/npm-installation.md)**
 
 </details>
 
@@ -168,7 +298,7 @@ brew install cs-mcp
 <details>
 <summary><b>Windows</b></summary>
 
-For VS Code / GitHub Copilot, the [CodeHealth MCP extension](https://marketplace.visualstudio.com/items?itemName=codescene.codescene-codehealth-mcp) bundles and automatically configures the server without a separate PowerShell installation.
+For VS Code / GitHub Copilot, the [CodeHealth MCP extension][vscode-install] bundles and automatically configures the server without a separate PowerShell installation.
 
 Run this in PowerShell:
 

@@ -69,7 +69,7 @@ If you installed with PowerShell, add the following to `.vscode/mcp.json`, or us
 
 This uses the installer's executable path directly, so VS Code does not need an updated PATH to find it. If you use `"command": "cs-mcp"` instead, fully quit and reopen VS Code after installation. Use **MCP: List Servers** in the Command Palette to select `codescene` and start it.
 
-### Cursor
+### Grok Build (Cursor)
 
 Add to your project-level `.cursor/mcp.json` file, or `~/.cursor/mcp.json` for global configuration:
 
@@ -83,7 +83,7 @@ Add to your project-level `.cursor/mcp.json` file, or `~/.cursor/mcp.json` for g
 }
 ```
 
-> **Note:** You can also add MCP servers via Cursor's UI: Settings > Cursor Settings > MCP > Add new global MCP server. See the [Cursor MCP documentation](https://docs.cursor.com/context/model-context-protocol) for more details.
+You can also manage MCP servers under **Customize** in the [Grok Build Agents Window](https://docs.grok.com/build/agents-window/mcp).
 
 ### Claude Desktop
 

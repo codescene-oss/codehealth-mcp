@@ -7,10 +7,22 @@ A [Kiro power](https://kiro.dev/docs/powers/) in the [Agent Plugins](https://age
 
 ## Install
 
-In Kiro IDE, open the Powers panel and choose **Add Custom Power**:
+### Kiro IDE
 
-- **Import power from GitHub:** enter `https://github.com/codescene-oss/codehealth-mcp/tree/main/kiro-power`.
+Open a project folder in Kiro IDE. In the activity bar, open **Kiro Settings**, expand **Powers** below **MCP Servers** and choose **Add Custom Power**:
+
+- **Import power from a repository URL:** enter `https://github.com/codescene-oss/codehealth-mcp/tree/main/kiro-power` and select **Install**.
 - **Import power from a folder:** select this `kiro-power` directory in a local clone.
+
+### Kiro CLI
+
+`kiro-cli powers install` accepts a local directory or catalog name, not a GitHub URL. From the root of a local clone of this repository, run:
+
+```powershell
+kiro-cli powers install .\kiro-power
+```
+
+On macOS or Linux, use `kiro-cli powers install ./kiro-power`. Start a new Kiro CLI session in the project you want to analyze. The power includes the MCP server, so you don't need to register it separately.
 
 ## Sign in
 
