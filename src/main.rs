@@ -129,10 +129,13 @@ pub(crate) fn inlined_schema_for<T: JsonSchema + 'static>(
     let generator = settings.into_generator();
     let schema = generator.into_root_schema_for::<T>();
     let value = serde_json::to_value(schema).expect("schema serialization failed");
-    match value {
-        serde_json::Value::Object(obj) => Arc::new(obj),
-        _ => panic!("schema is not an object"),
-    }
+    let serde_json::Value::Object(mut obj) = value else {
+        panic!("schema is not an object");
+    };
+    // Some tool-calling clients require properties even for argumentless tools.
+    obj.entry("properties")
+        .or_insert_with(|| serde_json::json!({}));
+    Arc::new(obj)
 }
 
 pub(crate) struct ServerDeps {

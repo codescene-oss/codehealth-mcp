@@ -128,9 +128,17 @@ fn get_info_api_instructions_include_api_tools() {
 }
 
 #[test]
-fn inlined_schema_for_produces_object_with_type() {
-    let schema = crate::inlined_schema_for::<crate::tools::FilePathParam>();
-    assert!(schema.contains_key("type") || schema.contains_key("properties"));
+fn every_tool_input_schema_has_object_properties() {
+    for tool in CodeSceneServer::tool_router().list_all() {
+        assert_eq!(tool.input_schema["type"], "object", "{}", tool.name);
+        assert!(
+            tool.input_schema
+                .get("properties")
+                .is_some_and(serde_json::Value::is_object),
+            "{} must expose a properties object even without arguments",
+            tool.name
+        );
+    }
 }
 
 #[test]
