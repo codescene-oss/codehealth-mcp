@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "codescene",
+  "description": "Review, refactor, and safeguard code with CodeScene Code Health tools and skills.",
+  "version": "1.5.28",
+  "author": {
+    "name": "CodeScene",
+    "email": "support@codescene.com"
+  },
+  "homepage": "https://codescene.com",
+  "repository": "https://github.com/codescene-oss/codehealth-mcp",
+  "license": "Apache-2.0"
+}

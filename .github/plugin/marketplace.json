@@ -1,0 +1,14 @@
+{
+  "name": "codescene",
+  "owner": {
+    "name": "CodeScene",
+    "email": "support@codescene.com"
+  },
+  "plugins": [
+    {
+      "name": "codescene",
+      "source": "./claude-code-plugin",
+      "description": "Review, refactor, and safeguard code with CodeScene Code Health tools and skills."
+    }
+  ]
+}

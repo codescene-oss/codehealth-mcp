@@ -1,10 +1,20 @@
-# CodeScene Code Health Plugin for Claude Code
+# CodeScene Code Health Plugin
 
-A Claude Code plugin that provides CodeScene Code Health analysis tools and skills for reviewing, refactoring, and safeguarding code quality.
+This plugin provides CodeScene Code Health analysis tools and skills for reviewing, refactoring, and safeguarding code quality.
 
 ## Installation
 
-### From a marketplace
+### GitHub Copilot CLI
+
+Choose **GitHub Copilot CLI** under [Choose your assistant](../README.md#choose-your-assistant) or load the plugin from the repository root for one session:
+
+```bash
+copilot --plugin-dir ./claude-code-plugin
+```
+
+Use `/skills list` to check the CodeScene skills and `/mcp` to check the `codescene` server.
+
+### Claude Code
 
 If this plugin is listed in a marketplace, install it with:
 
@@ -12,7 +22,7 @@ If this plugin is listed in a marketplace, install it with:
 /plugin install codescene
 ```
 
-### Local testing
+For local testing:
 
 ```bash
 claude --plugin-dir ./claude-code-plugin
@@ -33,9 +43,9 @@ The `grok` terminal UI reads Claude Code plugins directly: place this directory 
 **Recommended (interactive):** Sign in with OAuth — no token paste required:
 
 - Invoke the `login` MCP prompt (slash command) if your client exposes MCP prompts
-- Or ask Claude: *Log me in to CodeScene* (calls the `login` tool and opens your browser)
+- Or ask your assistant: *Log me in to CodeScene* (calls the `login` tool and opens your browser)
 
-To sign out, use the `logout` prompt/tool, or ask Claude to log you out.
+To sign out, use the `logout` prompt/tool, or ask your assistant to log you out.
 
 **Multi-account Cloud:** If you belong to multiple CodeScene Cloud accounts, switch with:
 
