@@ -30,7 +30,7 @@ The repository also includes a downloadable set of public agent skills in [skill
 
 **VS Code:** Install the extension to register the server automatically. **Claude Desktop:** Import the `.mcpb` in Extensions settings or [configure the server manually](docs/npm-installation.md#claude-desktop). **Grok Build (Cursor) and LM Studio:** Confirm the `npx` command (requires [Node.js](https://nodejs.org/) 18+).
 
-For Claude Code, Cline, Codex CLI, GitHub Copilot CLI, Kiro and OpenCode, [choose your assistant](#choose-your-assistant). To have an agent handle setup, use the [installation skill](skills/installing-and-activating-codehealth-mcp/SKILL.md).
+For Claude Code, Cline, Codex CLI, Devin Desktop, GitHub Copilot CLI, Kiro and OpenCode, [choose your assistant](#choose-your-assistant). To have an agent handle setup, use the [installation skill](skills/installing-and-activating-codehealth-mcp/SKILL.md).
 
 ## Getting Started with CodeHealth MCP
 
@@ -121,6 +121,26 @@ codex mcp add codescene -- npx -y @codescene/codehealth-mcp
 ```
 
 Alternatively, [configure Codex manually](docs/npm-installation.md#codex-cli).
+
+</details>
+
+<details>
+<summary><b>Devin Desktop</b></summary>
+
+In the **Agents** window, open [**Customize → MCPs**](https://docs.devin.ai/desktop/devin-local/customizations#mcp-servers). Set **Install MCPs for** to **This computer** and open the MCP configuration file. Merge the `codescene` entry into `mcpServers`, keeping any existing servers:
+
+```json
+{
+  "mcpServers": {
+    "codescene": {
+      "command": "npx",
+      "args": ["-y", "@codescene/codehealth-mcp"]
+    }
+  }
+}
+```
+
+Save the file, refresh the MCP list and confirm `codescene` is enabled. Start a **Devin Local** session and ask it to call `verify_installation`.
 
 </details>
 
