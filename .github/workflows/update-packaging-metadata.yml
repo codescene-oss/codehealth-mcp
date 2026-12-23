@@ -1,7 +1,7 @@
 name: Update packaging metadata
 
 # Runs after the executables are built and uploaded to the release. Updates the
-# Homebrew formula and the Claude Code plugin metadata, then commits BOTH sets
+# Homebrew formula and the plugin metadata, then commits BOTH sets
 # of changes directly to main in a single sequential job — no pull requests.
 #
 # Both updates touch files on main, so they run as ordered steps in one job to
@@ -91,7 +91,7 @@ jobs:
           sed -i "/cs-mcp-linux-amd64\.zip/,/sha256/s/sha256 \"[a-f0-9]\{64\}\"/sha256 \"${{ steps.checksums.outputs.linux_amd64_sha }}\"/" "$FORMULA_FILE"
           cat "$FORMULA_FILE"
 
-      # --- Claude Code plugin -------------------------------------------------
+      # --- Plugin metadata ----------------------------------------------------
 
       - name: Update version in manifest and plugin files
         run: |
@@ -106,6 +106,7 @@ jobs:
             Path("manifest.json"),
             Path("claude-code-plugin/.claude-plugin/plugin.json"),
             Path("claude-code-plugin/.cursor-plugin/plugin.json"),
+            Path("claude-code-plugin/plugin.json"),
             Path("kiro-power/plugin.json"),
           ]:
             if path.exists():
@@ -115,7 +116,7 @@ jobs:
               print(f"Updated {path} to {version}")
           PY
 
-      - name: Sync skills to Claude Code plugin and Kiro power
+      - name: Sync skills to shared plugin and Kiro power
         run: |
           set -euo pipefail
           rm -rf claude-code-plugin/skills
@@ -172,6 +173,7 @@ jobs:
           git add Formula/cs-mcp.rb manifest.json \
             claude-code-plugin/.claude-plugin/plugin.json \
             claude-code-plugin/.cursor-plugin/plugin.json \
+            claude-code-plugin/plugin.json \
             claude-code-plugin/skills claude-code-plugin/README.md \
             kiro-power/plugin.json kiro-power/skills
           git commit -m "chore: update packaging metadata to ${VERSION}"

@@ -147,7 +147,16 @@ Save the file, refresh the MCP list and confirm `codescene` is enabled. Start a 
 <details>
 <summary><b>GitHub Copilot CLI</b></summary>
 
-For [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers), run this in your terminal:
+Add the CodeScene marketplace and install the plugin:
+
+```bash
+copilot plugin marketplace add codescene-oss/codehealth-mcp
+copilot plugin install codescene@codescene
+```
+
+This installs the MCP server and Code Health skills. Requires [Node.js](https://nodejs.org/) 18 or later.
+
+For the [MCP server only](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers), run this in your terminal **instead**:
 
 ```bash
 copilot mcp add codescene -- npx -y @codescene/codehealth-mcp
