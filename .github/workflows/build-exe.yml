@@ -454,6 +454,7 @@ jobs:
           PY
 
           mcpb pack "$STAGING_DIR" "./all-binaries/codehealth-mcp-${RELEASE_VERSION}.mcpb"
+          cp "./all-binaries/codehealth-mcp-${RELEASE_VERSION}.mcpb" ./all-binaries/codehealth-mcp.mcpb
 
       - name: Upload MCPB artifact
         uses: actions/upload-artifact@v7

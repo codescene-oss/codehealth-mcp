@@ -36,7 +36,7 @@ After installing, configure your AI assistant to use `npx @codescene/codehealth-
 ### Claude Code
 
 ```bash
-claude mcp add codescene -- npx @codescene/codehealth-mcp
+claude mcp add codescene -- npx -y @codescene/codehealth-mcp
 ```
 
 ### VS Code / GitHub Copilot
@@ -55,7 +55,9 @@ Add to your VS Code `settings.json` or `.vscode/mcp.json`:
 }
 ```
 
-### Cursor
+### Grok Build (Cursor)
+
+Use the [Grok Build (Cursor) install button](../README.md#quick-install) or configure the server manually below.
 
 Add to your project-level `.cursor/mcp.json` file, or `~/.cursor/mcp.json` for global configuration:
 
@@ -64,22 +66,26 @@ Add to your project-level `.cursor/mcp.json` file, or `~/.cursor/mcp.json` for g
   "mcpServers": {
     "codescene": {
       "command": "npx",
-      "args": ["@codescene/codehealth-mcp"]
+      "args": ["-y", "@codescene/codehealth-mcp"]
     }
   }
 }
 ```
 
-> **Note:** You can also add MCP servers via Cursor's UI: Settings > Cursor Settings > MCP > Add new global MCP server. See the [Cursor MCP documentation](https://docs.cursor.com/context/model-context-protocol) for more details.
+You can also manage MCP servers under **Customize** in the [Grok Build Agents Window](https://docs.grok.com/build/agents-window/mcp).
 
 ### Codex CLI
 
-Configure `~/.codex/config.toml`:
+```bash
+codex mcp add codescene -- npx -y @codescene/codehealth-mcp
+```
+
+Alternatively, configure `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.codescene]
 command = "npx"
-args = ["@codescene/codehealth-mcp"]
+args = ["-y", "@codescene/codehealth-mcp"]
 ```
 
 ### Kiro
@@ -102,7 +108,7 @@ See [Kiro setup in the README](../README.md#installation) for CLI registration, 
 
 ### Claude Desktop
 
-Claude Desktop is available for macOS and Windows. Add to your configuration file:
+In Claude Desktop, open **Settings → Developer → Edit config**. Merge the `codescene` entry below into `mcpServers` in `claude_desktop_config.json`, keeping any other servers and settings. The usual locations are:
 - **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
 - **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
 
@@ -111,13 +117,13 @@ Claude Desktop is available for macOS and Windows. Add to your configuration fil
   "mcpServers": {
     "codescene": {
       "command": "npx",
-      "args": ["@codescene/codehealth-mcp"]
+      "args": ["-y", "@codescene/codehealth-mcp"]
     }
   }
 }
 ```
 
-> **Note:** After saving the configuration, restart Claude Desktop.
+Save the configuration, fully quit Claude Desktop (including the system tray on Windows), then reopen it and check **Settings → Developer → Local MCP servers**.
 
 ### Amazon Q CLI
 
