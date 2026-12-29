@@ -4,7 +4,7 @@ name: Create GitHub Release
 # single action a developer performs to cut a release. This workflow creates the
 # GitHub Release for that tag with deterministic, auto-generated release notes
 # (GitHub's generate-notes engine, configured by .github/release.yml, which
-# categorizes merged PRs by label).
+# categorizes merged PRs by label), plus changelog entries for newly bundled CLI versions.
 #
 # The same tag push also triggers build-exe.yml, which uploads artifacts to this
 # release and fans out to the publish + update workflows. Docker publishing is
@@ -41,31 +41,50 @@ jobs:
           fetch-depth: 0
 
       - name: Create or update GitHub Release with generated notes
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          # --generate-notes uses GitHub's deterministic generate-notes engine,
-          # categorizing merged PRs per .github/release.yml. Not marked latest
-          # yet; the promote job in update-packaging-metadata.yml does that
-          # after all builds succeed.
+          notes_file=$(mktemp)
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="$TAG" --jq '.body' > "$notes_file"
+
+          # Find the previous MCP tag for the CLI changelog. A stable release
+          # also includes CLI changes shipped in its prereleases.
+          tag_filter=(--match 'MCP-[0-9]*' --exclude "$TAG")
+          if [[ "$TAG" != MCP-*-* ]]; then
+            tag_filter+=(--exclude 'MCP-*-*')
+          fi
+          if ! base_tree=$(git describe --tags --first-parent --abbrev=0 "${tag_filter[@]}" "$TAG" 2>/dev/null); then
+            base_tree=$(git hash-object -t tree -w --stdin </dev/null)
+          fi
+
+          # CLI bumps add one Markdown file per upstream version. Include only
+          # entries added since the previous MCP tag, newest CLI version first.
+          cli_note_paths=$(mktemp)
+          git diff --no-renames --name-only --diff-filter=A -z "$base_tree" "$TAG" -- \
+            '.github/cli-release-notes/*.md' | sort -zVr > "$cli_note_paths"
+          if [[ -s "$cli_note_paths" ]]; then
+            printf '\n## CodeScene CLI changelog\n' >> "$notes_file"
+            while IFS= read -r -d '' path; do
+              printf '\n' >> "$notes_file"
+              git show "$TAG:$path" >> "$notes_file"
+            done < "$cli_note_paths"
+          fi
+
+          # The packaging workflow marks the release latest after publishing.
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; regenerating notes."
-            NOTES="$(gh api \
-              --method POST \
-              -H "Accept: application/vnd.github+json" \
-              "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
-              -f tag_name="$TAG" \
-              --jq '.body')"
             gh release edit "$TAG" \
               --title "$TAG" \
-              --notes "$NOTES" \
+              --notes-file "$notes_file" \
               --latest=false
           else
             gh release create "$TAG" \
               --title "$TAG" \
-              --generate-notes \
+              --notes-file "$notes_file" \
               --latest=false \
               --verify-tag
           fi

@@ -40,7 +40,7 @@ RUN groupadd -g "${MCP_GID}" mcp && useradd -u "${MCP_UID}" -g mcp -m mcp
 # committed archive manifest. A mutable installer/latest URL can change between
 # releases even when this repository's CLI pin has not changed.
 # Keep this pin in sync with CLI_VERSION in build.rs and cli-checksums.sha256.
-ARG CS_CLI_VERSION="ef04f6d3e35c4702b2c1cb2b329f925df7a7ae7f"
+ARG CS_CLI_VERSION="f78d15c4f66da3aea39fac37cabb4f2ef89dd5d4"
 COPY cli-checksums.sha256 /tmp/cs-cli-checksums.sha256
 RUN set -eu; \
     case "$(dpkg --print-architecture)" in \
