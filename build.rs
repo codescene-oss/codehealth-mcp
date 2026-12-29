@@ -291,7 +291,7 @@ fn maybe_embed_local_cli(dest_zip: &str) -> bool {
 
 /// Pinned CLI version (commit hash from `cs version` output).
 /// Update this when upgrading the CLI, along with cli-checksums.sha256.
-const CLI_VERSION: &str = "ef04f6d3e35c4702b2c1cb2b329f925df7a7ae7f";
+const CLI_VERSION: &str = "f78d15c4f66da3aea39fac37cabb4f2ef89dd5d4";
 
 fn cli_download_url() -> String {
     let (os_part, arch_part) = cli_platform_parts();
